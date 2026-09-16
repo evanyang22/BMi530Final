@@ -1,0 +1,19 @@
+[project]
+name = "bmi530"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "evanyang22", email = "evanyang2032@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "pandas>=3.0.5",
+]
+
+[project.scripts]
+bmi530 = "bmi530:main"
+
+[build-system]
+requires = ["uv_build>=0.12.11,<0.13.0"]
+build-backend = "uv_build"
