@@ -8,3 +8,12 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Secrets
+.env
+
+# Test / tool caches
+.pytest_cache/
+
+# Local Claude Code config (machine-specific paths)
+.claude/
