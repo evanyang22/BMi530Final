@@ -6,16 +6,24 @@ dist/
 wheels/
 *.egg-info
 
-# Virtual environments
-.venv
+# Local Python and Jupyter files
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
 
 # Secrets
 .env
 
-# Test / tool caches
-.pytest_cache/
-
-# Local Claude Code config (machine-specific paths)
+# Local agent and design tool files
 .claude/
 .codex/
 .agents/
+.impeccable/
+
+# Local genome data and macOS metadata
+.cache/
+.DS_Store
+
+alphagenome_api_walkthrough.ipynb
+
+tests/

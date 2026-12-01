@@ -1,8 +1,10 @@
-"""Reference data: GENCODE gene annotation and hg38 sequence retrieval."""
+"""Genomic coordinates, gene annotations, and reference DNA."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import os
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -10,12 +12,122 @@ import numpy as np
 import pandas as pd
 import requests
 
-from bmi530 import config
-from bmi530.experiment import GeneInfo, GenomicRegion
+
+GENOME_ASSEMBLY = "hg38"
+
+GENCODE_FEATHER_URL = (
+    "https://storage.googleapis.com/alphagenome/reference/gencode/hg38/"
+    "gencode.v46.annotation.gtf.gz.feather"
+)
+GENCODE_FEATHER_NAME = "gencode.v46.annotation.gtf.gz.feather"
+GENCODE_COMPACT_NAME = "gencode.v46.genes_exons.parquet"
+
+UCSC_API_URL = "https://api.genome.ucsc.edu"
+
+
+def cache_dir() -> Path:
+    """Reuse an existing index, or place new downloads in the project's cache."""
+    project = Path(__file__).resolve().parents[1]
+    path = project / ".cache"
+    override = os.getenv("BMI530_CACHE")
+    if override:
+        path = Path(override).expanduser()
+    elif not (path / GENCODE_COMPACT_NAME).is_file():
+        existing = (project / ".venv" / "bmi530-cache", Path.home() / ".cache" / "bmi530")
+        path = next((p for p in existing if (p / GENCODE_COMPACT_NAME).is_file()), path)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+_REGION_RE = re.compile(r"^\s*(chr[\w.]+)\s*:\s*([\d,]+)\s*-\s*([\d,]+)\s*$", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class GenomicRegion:
+    """A 0-based, end-exclusive interval on one chromosome."""
+
+    chrom: str
+    start: int
+    end: int
+
+    def __post_init__(self):
+        if self.end < self.start:
+            raise ValueError(f"Region end ({self.end}) is before start ({self.start})")
+
+    @property
+    def length(self) -> int:
+        return self.end - self.start
+
+    def contains(self, other: GenomicRegion) -> bool:
+        return self.chrom == other.chrom and self.start <= other.start and other.end <= self.end
+
+    def intersect(self, other: GenomicRegion) -> GenomicRegion | None:
+        if self.chrom != other.chrom:
+            return None
+        start, end = max(self.start, other.start), min(self.end, other.end)
+        return GenomicRegion(self.chrom, start, end) if start < end else None
+
+    def to_ucsc(self) -> str:
+        """1-based inclusive string, e.g. ``chr7:1,001-2,000``."""
+        return f"{self.chrom}:{self.start + 1:,}-{self.end:,}"
+
+    @classmethod
+    def parse(cls, text: str) -> GenomicRegion:
+        """Parse a 1-based inclusive ``chr:start-end`` string."""
+        m = _REGION_RE.match(text)
+        if not m:
+            raise ValueError(f"Could not parse region {text!r}; expected e.g. chr7:55,019,017-55,020,000")
+        chrom = m.group(1)
+        chrom = "chr" + chrom[3:]  # normalise "Chr"/"CHR" prefix
+        start1 = int(m.group(2).replace(",", ""))
+        end1 = int(m.group(3).replace(",", ""))
+        if start1 < 1 or end1 < start1:
+            raise ValueError(f"Invalid coordinates in {text!r}")
+        return cls(chrom, start1 - 1, end1)
+
+
+@dataclass(frozen=True)
+class GeneInfo:
+    gene_id: str
+    gene_name: str
+    chrom: str
+    start: int  # 0-based
+    end: int  # exclusive
+    strand: str  # "+" or "-"
+    gene_type: str = ""
+
+    @property
+    def tss(self) -> int:
+        """0-based position of the first transcribed base."""
+        return self.start if self.strand == "+" else self.end - 1
+
+    @property
+    def region(self) -> GenomicRegion:
+        return GenomicRegion(self.chrom, self.start, self.end)
+
+
+def window_around_tss(gene: GeneInfo, length: int) -> GenomicRegion:
+    """Context window of ``length`` bp centred on the gene's TSS."""
+    start = gene.tss - length // 2
+    return GenomicRegion(gene.chrom, start, start + length)
+
+
+def region_relative_to_tss(gene: GeneInfo, upstream: int, downstream: int) -> GenomicRegion:
+    """Region from ``upstream`` bp 5' of the TSS to ``downstream`` bp 3' of it (strand-aware).
+
+    ``upstream=2000, downstream=500`` gives a typical promoter (TSS -2 kb / +500 bp).
+    Either value may be negative to shift the region entirely to one side.
+    """
+    if gene.strand == "+":
+        start, end = gene.tss - upstream, gene.tss + downstream + 1
+    else:
+        start, end = gene.tss - downstream, gene.tss + upstream + 1
+    if end <= start:
+        raise ValueError("Upstream + downstream must cover at least 1 bp")
+    return GenomicRegion(gene.chrom, start, end)
+
 
 STANDARD_CHROMS = [f"chr{c}" for c in [*range(1, 23), "X", "Y"]]
-
-ProgressFn = Callable[[float, str], None]
 
 
 class GeneAnnotation:
@@ -47,20 +159,16 @@ class GeneAnnotation:
         return cls(genes, exons)
 
     @classmethod
-    def load_gencode(cls, progress: ProgressFn | None = None) -> GeneAnnotation:
+    def load_gencode(cls) -> GeneAnnotation:
         """Load the annotation, downloading and compacting it on first use."""
-        cache = config.cache_dir()
-        compact = cache / config.GENCODE_COMPACT_NAME
+        cache = cache_dir()
+        compact = cache / GENCODE_COMPACT_NAME
         if compact.exists():
-            if progress:
-                progress(1.0, "Loaded cached gene annotation")
             return cls._from_compact(compact)
 
-        full = cache / config.GENCODE_FEATHER_NAME
+        full = cache / GENCODE_FEATHER_NAME
         if not full.exists():
-            _download(config.GENCODE_FEATHER_URL, full, progress)
-        if progress:
-            progress(1.0, "Indexing genes and exons (one-time)...")
+            _download(GENCODE_FEATHER_URL, full)
         import pyarrow.feather as feather
 
         table = feather.read_table(
@@ -125,12 +233,6 @@ class GeneAnnotation:
             return []
         return merge_intervals(zip(ex["Start"].astype(int), ex["End"].astype(int)))
 
-    def genes_in(self, region: GenomicRegion) -> pd.DataFrame:
-        g = self.genes
-        mask = (g["Chromosome"] == region.chrom) & (g["End"] > region.start) & (g["Start"] < region.end)
-        return g[mask]
-
-
 def merge_intervals(intervals) -> list[tuple[int, int]]:
     merged: list[list[int]] = []
     for s, e in sorted(intervals):
@@ -151,18 +253,13 @@ def interval_mask(intervals, window: GenomicRegion) -> np.ndarray:
     return mask
 
 
-def _download(url: str, dest: Path, progress: ProgressFn | None) -> None:
+def _download(url: str, dest: Path) -> None:
     tmp = dest.with_suffix(dest.suffix + ".part")
     with requests.get(url, stream=True, timeout=60) as resp:
         resp.raise_for_status()
-        total = int(resp.headers.get("Content-Length", 0))
-        done = 0
         with open(tmp, "wb") as fh:
             for chunk in resp.iter_content(chunk_size=1 << 20):
                 fh.write(chunk)
-                done += len(chunk)
-                if progress and total:
-                    progress(done / total, f"Downloading GENCODE annotation: {done >> 20} / {total >> 20} MB")
     tmp.replace(dest)
 
 
@@ -182,7 +279,7 @@ class UCSCSequenceProvider:
     sequence always has exactly ``region.length`` bases.
     """
 
-    def __init__(self, genome: str = config.GENOME_ASSEMBLY, base_url: str = config.UCSC_API_URL):
+    def __init__(self, genome: str = GENOME_ASSEMBLY, base_url: str = UCSC_API_URL):
         self.genome = genome
         self.base_url = base_url
         self._chrom_sizes: dict[str, int] | None = None

@@ -1,12 +1,19 @@
-"""Results processing and data analysis (``ResultsProcessor`` / ``DataAnalysis``)."""
+"""RNA-seq comparisons, summary tables, and PNG exports."""
 
 from __future__ import annotations
+
+import io
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 
-from bmi530.genome_data import interval_mask
-from bmi530.runner import ExperimentResult
+from .experiment import ExperimentResult
+from .genome import GeneInfo, GenomicRegion, interval_mask
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+
 
 PSEUDOCOUNT = 1.0
 
@@ -155,3 +162,121 @@ def bin_mean(x: np.ndarray, n_bins: int) -> tuple[np.ndarray, np.ndarray]:
     counts = np.diff(edges)
     centres = (edges[:-1] + edges[1:]) / 2
     return centres, sums / counts
+
+
+# Downloadable figures
+
+
+REF_COLOR = "#4C78A8"
+PERT_COLOR = "#E45756"
+DIFF_POS = "#E45756"
+DIFF_NEG = "#4C78A8"
+REGION_COLOR = "#F2CF5B"
+GENE_COLOR = "#333333"
+
+def _draw_gene(ax, gene: GeneInfo, exons, view: GenomicRegion):
+    from matplotlib.patches import Rectangle
+
+    y = 0.5
+    lo, hi = max(gene.start, view.start), min(gene.end, view.end)
+    if lo < hi:
+        ax.plot([lo, hi], [y, y], color=GENE_COLOR, lw=1)
+    for s, e in exons:
+        s, e = max(s, view.start), min(e, view.end)
+        if s < e:
+            ax.add_patch(Rectangle((s, y - 0.18), e - s, 0.36, color=GENE_COLOR, lw=0))
+    if view.start <= gene.tss < view.end:
+        direction = 1 if gene.strand == "+" else -1
+        arrow_len = view.length * 0.03 * direction
+        ax.annotate(
+            "",
+            xy=(gene.tss + arrow_len, y + 0.42),
+            xytext=(gene.tss, y + 0.42),
+            arrowprops=dict(arrowstyle="->", color=GENE_COLOR, lw=1.2),
+        )
+        ax.plot([gene.tss, gene.tss], [y, y + 0.42], color=GENE_COLOR, lw=1.2)
+    x = min(max(gene.tss, view.start), view.end)
+    ax.text(x, y - 0.45, f"{gene.gene_name} ({gene.strand})", ha="center", va="top", fontsize=9)
+
+
+def tracks_figure(proc: ResultsProcessor, view: GenomicRegion | None = None, n_bins: int = 2000) -> Figure:
+    """Reference vs perturbed overlay, difference track, and gene annotation."""
+    window = proc.result.window
+    view = view or window
+    a, b = view.start - window.start, view.end - window.start
+    x0 = proc.positions[a:b]
+
+    def binned(y):
+        idx, vals = bin_mean(y[a:b], n_bins)
+        return x0[0] + idx, vals
+
+    params = proc.result.params
+    rs, re_ = params.region.start, params.region.end
+    n_reps = len(proc.result.perturbed)
+
+    from matplotlib.figure import Figure
+    from matplotlib.ticker import FuncFormatter
+
+    fig = Figure(figsize=(10, 6.2), layout="constrained")
+    ax1, ax2, ax3 = fig.subplots(3, 1, sharex=True, gridspec_kw={"height_ratios": [3, 2, 0.9]})
+    for ax in (ax1, ax2):
+        ax.axvspan(rs, re_, color=REGION_COLOR, alpha=0.35, lw=0)
+
+    x, ref = binned(proc.reference)
+    _, mean = binned(proc.perturbed_mean)
+    ax1.plot(x, ref, color=REF_COLOR, lw=1, label="Reference")
+    ax1.plot(x, mean, color=PERT_COLOR, lw=1, alpha=0.85, label=f"Perturbed (mean of {n_reps})")
+    if n_reps > 1:
+        _, sd = binned(proc.perturbed_sd)
+        ax1.fill_between(x, mean - sd, mean + sd, color=PERT_COLOR, alpha=0.2, lw=0, label="±1 SD")
+    ax1.set_ylabel("Predicted RNA-seq")
+    ax1.legend(loc="upper right", fontsize=8, frameon=False)
+    ax1.set_title(f"{params.gene.gene_name} · {params.cell_type_name} · {params.perturbation.label}", loc="left")
+
+    _, diff = binned(proc.difference)
+    ax2.fill_between(x, 0, diff, where=diff >= 0, color=DIFF_POS, lw=0, step="mid")
+    ax2.fill_between(x, 0, diff, where=diff < 0, color=DIFF_NEG, lw=0, step="mid")
+    ax2.axhline(0, color="#666", lw=0.6)
+    ax2.set_ylabel("Perturbed − reference")
+
+    _draw_gene(ax3, params.gene, proc.exons, view)
+    ax3.axvspan(rs, re_, color=REGION_COLOR, alpha=0.6, lw=0)
+    ax3.set_ylim(-0.6, 1.1)
+    ax3.set_yticks([])
+    ax3.set_xlim(view.start, view.end)
+    ax3.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x / 1e6:,.3f}"))
+    ax3.set_xlabel(f"{view.chrom} position (Mb)")
+    for ax in (ax1, ax2, ax3):
+        ax.spines[["top", "right"]].set_visible(False)
+    ax3.spines["left"].set_visible(False)
+    return fig
+
+
+def summary_figure(proc: ResultsProcessor) -> Figure:
+    """Exon-summed expression, reference vs perturbed replicates, with log2FC."""
+    reps = proc.replicate_summary()
+    summary = proc.gene_summary()
+    from matplotlib.figure import Figure
+
+    fig = Figure(figsize=(4.2, 3.6), layout="constrained")
+    ax = fig.subplots()
+    ref = summary["reference_exon_sum"]
+    pert = reps["perturbed_exon_sum"].to_numpy()
+    sd = pert.std(ddof=1) if len(pert) > 1 else 0
+    ax.bar([0], [ref], color=REF_COLOR, width=0.6)
+    ax.bar([1], [pert.mean()], yerr=[sd] if sd else None, color=PERT_COLOR, width=0.6, capsize=6)
+    if len(pert) > 1:
+        jitter = np.linspace(-0.15, 0.15, len(pert))
+        ax.scatter(1 + jitter, pert, color="black", s=12, zorder=3)
+    ax.set_xticks([0, 1], ["Reference", "Perturbed"])
+    ax.set_ylabel(f"Σ predicted RNA-seq over\n{summary['gene']} exons")
+    lfc, lsd = summary["log2_fold_change_mean"], summary["log2_fold_change_sd"]
+    ax.set_title(f"log2FC = {lfc:+.3f}" + (f" ± {lsd:.3f}" if len(pert) > 1 else ""), fontsize=10)
+    ax.spines[["top", "right"]].set_visible(False)
+    return fig
+
+
+def figure_png(fig: Figure, dpi: int = 200) -> bytes:
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight")
+    return buf.getvalue()
