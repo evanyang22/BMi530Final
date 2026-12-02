@@ -14,6 +14,12 @@ Open [http://127.0.0.1:8501](http://127.0.0.1:8501). Press **Control+C** in the 
 
 ## Try the dashboard
 
+Open [Version 2](http://127.0.0.1:8501/v2) for the AlphaGenome workspace. **Single region** starts with a near or far TP53 classroom preset. Use **Advanced settings** to change the gene, cell type, or context window. **Compare DNA regions** uses that setup to mask eight 500 bp regions upstream of the selected gene. It expands the context window when needed to fit all eight regions. Select a region on the map or chart to see its RNA-seq tracks. Once the comparison finishes, **Run method check** shuffles each region three times and compares the group results. See [the Version 2 UML diagrams](docs/version-2-uml.md) for the run and scoring workflow.
+
+Use the lower-right page corner to switch between Version 1 and Version 2.
+
+In Version 1, run a single-region experiment:
+
 1. The page opens with a labeled synthetic TP53 example. The orange band marks the changed DNA, and each graph uses the same genomic axis. Select **Zoom to perturbed region** to inspect the interval.
 2. Choose a gene, cell type, context window, and perturbation. Set the interval relative to the transcription start, use the gene body, or enter your own coordinates. Edit the region field to use custom coordinates. Coordinates shown on the page and in CSVs are 1-based and inclusive.
 3. Review the region, then run the experiment. The model receives the full context sequence for the reference and for each perturbed replicate. Random shuffles use the selected seed.

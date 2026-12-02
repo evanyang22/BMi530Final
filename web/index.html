@@ -1,24 +1,26 @@
 <!doctype html>
 <html lang="en" data-live-only="false">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Compare predicted RNA-seq before and after a local DNA perturbation.">
-  <title>Perturbation Lab · BMI530</title>
+  <title>Perturbation Lab</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/dashboard.js"></script>
 </head>
+
 <body>
   <a class="skip-link" href="#work-area">Skip to experiment</a>
   <header class="site-header">
     <div class="page-width header-inner">
       <div class="wordmark">
         <svg aria-hidden="true" width="30" height="29" viewBox="0 0 30 29" fill="none">
-          <path d="M2 6.5h8l3 4h15M2 14.5h12l3-4m-3 4h14M2 22.5h16l3-4h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
-          <path d="M14 14.5h7" stroke="#e6a776" stroke-width="2.4"/>
+          <path d="M2 6.5h8l3 4h15M2 14.5h12l3-4m-3 4h14M2 22.5h16l3-4h7" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="square" />
+          <path d="M14 14.5h7" stroke="#e6a776" stroke-width="2.4" />
         </svg>
         <span>Perturbation Lab</span>
-        <span class="course-name">BMI530</span>
       </div>
       <div class="model-switch" role="group" aria-label="Prediction model" data-demo-ui>
         <button type="button" data-mode="demo" aria-pressed="true">Demo</button>
@@ -46,21 +48,27 @@
           <legend>Target</legend>
           <label for="gene">Gene</label>
           <div class="gene-lookup">
-            <input id="gene" type="search" autocomplete="off" spellcheck="false" value="TP53"
-              role="combobox" aria-expanded="false" aria-controls="gene-matches" aria-autocomplete="list">
+            <input id="gene" type="search" autocomplete="off" spellcheck="false" value="TP53" role="combobox"
+              aria-expanded="false" aria-controls="gene-matches" aria-autocomplete="list">
             <svg class="search-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none">
-              <circle cx="8.4" cy="8.4" r="4.8"/><path d="m12 12 4.1 4.1"/>
+              <circle cx="8.4" cy="8.4" r="4.8" />
+              <path d="m12 12 4.1 4.1" />
             </svg>
             <ul id="gene-matches" role="listbox" aria-label="Matching genes" hidden></ul>
           </div>
           <p class="field-hint" id="gene-meta"></p>
 
           <label for="cell">Cell type / tissue</label>
-          <select id="cell" required><option value="">Loading cell types…</option></select>
+          <select id="cell" required>
+            <option value="">Loading cell types…</option>
+          </select>
 
           <label for="window">Context window</label>
           <select id="window" required>
-            <option>16 KB</option><option>100 KB</option><option>500 KB</option><option>1 MB</option>
+            <option>16 KB</option>
+            <option>100 KB</option>
+            <option>500 KB</option>
+            <option>1 MB</option>
           </select>
         </fieldset>
 
@@ -72,7 +80,8 @@
             <option value="gc_shuffle">GC shuffle (mononucleotide)</option>
             <option value="dinucleotide_shuffle">Dinucleotide shuffle</option>
           </select>
-          <p class="field-hint" id="method-hint" aria-live="polite">Replace bases with N, the symbol for an unknown base.</p>
+          <p class="field-hint" id="method-hint" aria-live="polite">Replace bases with N, the symbol for an unknown
+            base.</p>
 
           <label for="preset">Region preset</label>
           <select id="preset">
@@ -82,16 +91,20 @@
           </select>
 
           <div class="form-pair" id="offset-fields">
-            <div><label for="upstream">Upstream (bp)</label><input id="upstream" type="number" value="2000" required></div>
-            <div><label for="downstream">Downstream (bp)</label><input id="downstream" type="number" value="500" required></div>
+            <div><label for="upstream">Upstream (bp)</label><input id="upstream" type="number" value="2000" required>
+            </div>
+            <div><label for="downstream">Downstream (bp)</label><input id="downstream" type="number" value="500"
+                required></div>
           </div>
 
           <label for="coordinates">Perturbation region</label>
-          <input id="coordinates" class="coordinate-input" type="text" spellcheck="false" aria-describedby="coordinate-hint">
+          <input id="coordinates" class="coordinate-input" type="text" spellcheck="false"
+            aria-describedby="coordinate-hint">
           <p class="field-hint" id="coordinate-hint">Chromosome:start–end · 1-based, inclusive</p>
 
           <div id="shuffle-fields" class="form-pair" hidden>
-            <div><label for="replicates">Shuffle replicates</label><input id="replicates" type="number" min="1" max="10" value="5" required></div>
+            <div><label for="replicates">Shuffle replicates</label><input id="replicates" type="number" min="1" max="10"
+                value="5" required></div>
             <div><label for="seed">Random seed</label><input id="seed" type="number" min="0" value="0" required></div>
           </div>
         </fieldset>
@@ -100,7 +113,9 @@
           <p class="form-message" id="design-message" role="status"></p>
           <button class="primary" id="run" type="submit" disabled>
             Run experiment
-            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3.5 10h12m-5-5 5 5-5 5"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+              <path d="M3.5 10h12m-5-5 5 5-5 5" />
+            </svg>
           </button>
           <button class="neutral preview-button" id="preview-region" type="button" disabled>Preview region</button>
           <p class="call-count" id="call-count">One reference prediction and one perturbation.</p>
@@ -142,11 +157,15 @@
           <span id="legend-variation" hidden><i class="swatch variation"></i>±1 SD</span>
           <button type="button" class="interval-button" id="focus-region">
             <i class="swatch interval"></i><span id="focus-region-label">Zoom to perturbed region</span>
-            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="3.8"/><path d="m9.3 9.3 3.8 3.8"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
+              <circle cx="6.5" cy="6.5" r="3.8" />
+              <path d="m9.3 9.3 3.8 3.8" />
+            </svg>
           </button>
         </div>
         <div class="plot-frame" id="plot-frame" hidden>
-          <canvas id="chart" role="img" aria-label="Predicted RNA-seq, difference, and gene annotation aligned to a common genomic axis"></canvas>
+          <canvas id="chart" role="img"
+            aria-label="Predicted RNA-seq, difference, and gene annotation aligned to a common genomic axis"></canvas>
           <div class="plot-tooltip" id="plot-tooltip" hidden></div>
         </div>
         <div class="plot-placeholder" id="plot-placeholder" aria-live="polite">
@@ -155,10 +174,22 @@
         </div>
         <p class="chart-status" id="chart-status" role="status" hidden></p>
         <dl class="metrics" id="metrics" hidden>
-          <div><dt>Gene log₂ fold change</dt><dd id="fold"></dd></div>
-          <div><dt>Reference · exon sum</dt><dd id="ref-metric"></dd></div>
-          <div><dt>Perturbed · exon sum</dt><dd id="pert-metric"></dd></div>
-          <div><dt>Gene in window</dt><dd id="coverage"></dd></div>
+          <div>
+            <dt>Gene log₂ fold change</dt>
+            <dd id="fold"></dd>
+          </div>
+          <div>
+            <dt>Reference · exon sum</dt>
+            <dd id="ref-metric"></dd>
+          </div>
+          <div>
+            <dt>Perturbed · exon sum</dt>
+            <dd id="pert-metric"></dd>
+          </div>
+          <div>
+            <dt>Gene in window</dt>
+            <dd id="coverage"></dd>
+          </div>
         </dl>
       </div>
 
@@ -178,9 +209,33 @@
           </figure>
           <div class="detail-tables">
             <h3>Per-replicate results</h3>
-            <div class="table-wrap"><table><thead><tr><th scope="col">Run</th><th scope="col">Reference</th><th scope="col">Perturbed</th><th scope="col">Log₂ change</th></tr></thead><tbody id="replicate-rows"></tbody></table></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Run</th>
+                    <th scope="col">Reference</th>
+                    <th scope="col">Perturbed</th>
+                    <th scope="col">Log₂ change</th>
+                  </tr>
+                </thead>
+                <tbody id="replicate-rows"></tbody>
+              </table>
+            </div>
             <h3>Sequence QC</h3>
-            <div class="table-wrap"><table><thead><tr><th scope="col">Run</th><th scope="col">Reference GC</th><th scope="col">Perturbed GC</th><th scope="col">Identical bases</th></tr></thead><tbody id="qc-rows"></tbody></table></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Run</th>
+                    <th scope="col">Reference GC</th>
+                    <th scope="col">Perturbed GC</th>
+                    <th scope="col">Identical bases</th>
+                  </tr>
+                </thead>
+                <tbody id="qc-rows"></tbody>
+              </table>
+            </div>
             <p class="field-hint" id="sequence-source"></p>
           </div>
         </div>
@@ -189,7 +244,12 @@
       <section class="exports" id="exports" aria-labelledby="export-title" hidden>
         <h2 id="export-title">Export</h2>
         <div class="export-actions">
-          <div><label for="bins">CSV bin size</label><select id="bins"><option value="1">1 bp</option><option value="32">32 bp</option><option value="128">128 bp</option><option value="1024">1,024 bp</option></select></div>
+          <div><label for="bins">CSV bin size</label><select id="bins">
+              <option value="1">1 bp</option>
+              <option value="32">32 bp</option>
+              <option value="128">128 bp</option>
+              <option value="1024">1,024 bp</option>
+            </select></div>
           <a data-export="tracks.csv" download>Tracks CSV</a>
           <a data-export="summary.csv" download>Summary CSV</a>
           <a data-export="tracks.png" download>Tracks PNG</a>
@@ -204,10 +264,11 @@
     <span>Predicted RNA-seq for sequence perturbation experiments</span>
   </footer>
   <div class="versions" id="versions">
-    <button class="version-tab" id="version-tab" type="button" aria-label="Choose dashboard version" aria-expanded="false" aria-controls="version-links">
+    <button class="version-tab" id="version-tab" type="button" aria-label="Choose dashboard version"
+      aria-expanded="false" aria-controls="version-links">
       <svg viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-        <path class="version-paper" d="M44 1C43 22 25 39 1 44H44Z"/>
-        <path class="version-crease" d="M44 1C43 22 25 39 1 44C12 40 15 34 15 27C28 26 39 17 44 1Z"/>
+        <path class="version-paper" d="M44 1C43 22 25 39 1 44H44Z" />
+        <path class="version-crease" d="M44 1C43 22 25 39 1 44C12 40 15 34 15 27C28 26 39 17 44 1Z" />
       </svg>
     </button>
     <nav class="version-links" id="version-links" aria-label="Dashboard versions" inert>
@@ -216,4 +277,5 @@
     </nav>
   </div>
 </body>
+
 </html>

@@ -3,6 +3,8 @@ const form = element("experiment-form");
 const canvas = element("chart");
 const context = canvas.getContext("2d");
 const liveOnly = document.documentElement.dataset.liveOnly === "true";
+const classroom = element("classroom-region");
+const interpretation = classroom ? import("/interpretation.js") : null;
 const state = {
   mode: liveOnly ? "live" : "demo", key: "", settings: null, cellNames: {}, gene: "TP53",
   design: null, designToken: 0, busy: false, runId: null, result: null, resultToken: 0,
@@ -19,7 +21,8 @@ function setVersionsOpen(open) {
 }
 
 versionTab.addEventListener("click", () => setVersionsOpen(versionLinks.inert));
-versionLinks.querySelector('[aria-current="page"]')?.addEventListener("click", (event) => {
+versionLinks.addEventListener("click", (event) => {
+  if (!event.target.closest('a[aria-current="page"]')) return;
   event.preventDefault();
   setVersionsOpen(false);
   versionTab.focus();
@@ -76,6 +79,12 @@ function formValues() {
   };
 }
 
+export function readComparisonTarget() {
+  const { gene, cell, window } = formValues();
+  return { gene, cell, window, cellName: state.cellNames[cell] || "",
+    waiting: !cell && element("cell").selectedOptions[0]?.textContent === "Loading cell types…" };
+}
+
 function applyDefaults() {
   const defaults = state.settings.example;
   state.gene = defaults.gene;
@@ -84,6 +93,31 @@ function applyDefaults() {
   }
   element("coordinates").value = "";
   syncFields();
+}
+
+function applyClassroom(group) {
+  const { offsets, width } = state.settings.classroom;
+  applyDefaults();
+  element("window").value = "100 KB";
+  if (state.cellNames[state.settings.example.cell]) element("cell").value = state.settings.example.cell;
+  element("upstream").value = offsets[group] + width - 1;
+  element("downstream").value = -offsets[group];
+  classroom.value = group;
+  element("classroom-context").textContent = "TP53 · K562 · 100 KB · N-masking";
+  element("classroom-interval").textContent =
+    `${number.format(offsets[group])}–${number.format(offsets[group] + width - 1)} bp upstream · ${number.format(width)} letters masked`;
+}
+
+if (classroom) {
+  classroom.addEventListener("change", () => {
+    applyClassroom(classroom.value);
+    queueDesign();
+  });
+  element("advanced-settings").addEventListener("input", () => {
+    classroom.value = "custom";
+    element("classroom-context").textContent = "Using advanced settings";
+    element("classroom-interval").textContent = "Choose a classroom region to reset the setup.";
+  });
 }
 
 function syncFields() {
@@ -99,6 +133,7 @@ function syncFields() {
 function setLocked(locked) {
   state.busy = locked;
   for (const group of form.querySelectorAll("fieldset")) group.disabled = locked;
+  if (classroom) classroom.disabled = locked;
   element("load-example").disabled = locked;
   versionTab.disabled = locked;
   if (locked) setVersionsOpen(false);
@@ -110,6 +145,7 @@ function updateRunButton() {
   element("run").disabled = state.busy || !state.design || !!state.design.errors.length ||
     !form.checkValidity() || (state.mode === "live" && !state.key && !state.settings?.hasKey);
   element("preview-region").disabled = state.busy || !state.design;
+  if (classroom) document.dispatchEvent(new Event("labtargetchange"));
 }
 
 function setSource(label, live = false) {
@@ -141,6 +177,10 @@ function showDesign() {
   element("plot-controls").hidden = true;
   element("plot-legend").hidden = true;
   for (const id of ["metrics", "result-details", "exports", "coverage-note"]) element(id).hidden = true;
+  if (classroom) {
+    element("single-interpretation").hidden = true;
+    element("technical-summary").hidden = true;
+  }
   const note = element("chart-status");
   note.hidden = !design;
   if (design) {
@@ -406,6 +446,16 @@ function renderResult(result) {
   element("focus-region").setAttribute("aria-pressed", String(result.zoom === "region"));
   element("focus-region-label").textContent = result.zoom === "region" ? "Back to context window" : "Zoom to perturbed region";
   for (const id of ["plot-controls", "plot-legend", "metrics", "result-details", "exports"]) element(id).hidden = false;
+  if (classroom) {
+    element("technical-summary").hidden = false;
+    interpretation.then(({ singleInterpretation }) => {
+      if (state.chart !== result || state.showPreview) return;
+      const { observation, takeaway } = singleInterpretation(summary, result.region.length);
+      element("single-observation").textContent = observation;
+      element("single-takeaway").textContent = takeaway;
+      element("single-interpretation").hidden = false;
+    });
+  }
   element("legend-variation").hidden = summary.n_replicates <= 1;
   element("legend-replicates").textContent = summary.n_replicates > 1 ? `mean of ${summary.n_replicates}` : "";
   const fold = element("fold");
@@ -545,11 +595,14 @@ function focusRegion() {
 }
 element("focus-region").addEventListener("click", focusRegion);
 
-const palette = getComputedStyle(document.documentElement);
-const colors = Object.fromEntries(
-  ["ink", "muted", "line", "line-strong", "chart-ground", "reference", "perturbed", "interval", "copper", "gain", "loss"]
-    .map((key) => [key.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), palette.getPropertyValue("--" + key).trim()]),
-);
+function chartColors() {
+  const palette = getComputedStyle(document.documentElement);
+  return Object.fromEntries(
+    ["ink", "muted", "line", "line-strong", "chart-ground", "reference", "perturbed", "interval", "copper", "gain", "loss"]
+      .map((key) => [key.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), palette.getPropertyValue("--" + key).trim()]),
+  );
+}
+const colors = chartColors();
 let geometry = null;
 const chartFont = (size) => `${size}px -apple-system, BlinkMacSystemFont, sans-serif`;
 const axisFont = (size) => `${size}px ui-monospace, Menlo, monospace`;
@@ -790,7 +843,13 @@ async function bootstrap() {
     state.settings = await request("/api/state");
     element("replicates").max = state.settings.maxReplicates;
     if (liveOnly) {
-      applyDefaults();
+      if (classroom) {
+        state.settings.classroom = await request("/api/classroom");
+        applyClassroom("near");
+        classroom.disabled = false;
+      } else {
+        applyDefaults();
+      }
       await chooseMode("live");
     } else {
       await chooseMode("demo", { example: true });

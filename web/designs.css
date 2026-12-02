@@ -1,0 +1,126 @@
+/* Genome Atlas styles for the live workspace. */
+html[data-lab-theme] {
+  --action: var(--shell);
+  --action-text: var(--shell-text);
+  --selected: var(--chart-ground);
+  --shuffle: #554496;
+  --field: var(--surface);
+  --map-strand: var(--reference);
+  --map-mark: var(--perturbed);
+}
+
+[data-lab-theme] .lab-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  border-bottom: 1px solid var(--line);
+}
+[data-lab-theme] .workspace-nav { border-bottom: 0; }
+[data-lab-theme] .primary:not(:disabled) { background: var(--action); color: var(--action-text); }
+[data-lab-theme] .primary:not(:disabled):hover { filter: brightness(.91); }
+[data-lab-theme] .neutral:hover { background: var(--selected); }
+[data-lab-theme] :is(input, select, .gene-lookup ul) { color: var(--ink); background: var(--field); border-color: var(--line-strong); }
+[data-lab-theme] :is(input, select):disabled { background: var(--chart-ground); }
+[data-lab-theme] .comparison-row[aria-pressed="true"] { background: var(--selected); }
+[data-lab-theme] .comparison-fill { background: var(--map-mark); }
+[data-lab-theme] :is(.shuffle-dot, .method-legend-shuffle) { background: var(--shuffle); }
+[data-lab-theme] .method-legend-mask { background: var(--map-mark); }
+[data-lab-theme] .locus-gene { background: var(--map-strand); }
+[data-lab-theme] .locus-region { background: var(--map-mark); }
+[data-lab-theme] .locus-region[data-group="far"] { opacity: .72; }
+[data-lab-theme] .locus-region:is(:hover, [aria-pressed="true"]) { opacity: 1; outline: 2px solid var(--map-outline, var(--ink)); outline-offset: 2px; }
+[data-lab-theme] :is(.comparison-row, .workspace-nav a):focus-visible { outline-offset: -2px; }
+.locus-exon { position: absolute; inset-block: 0; background: #ffffff42; pointer-events: none; }
+
+/* V2 · an annotated scientific plate. */
+html[data-lab-theme="atlas"] {
+  --shell: #213b32;
+  --shell-line: #587569;
+  --shell-text: #fcf8ee;
+  --ground: #f5f1e7;
+  --surface: #fffcf5;
+  --chart-ground: #fcf8ee;
+  --ink: #23352d;
+  --muted: #505b4e;
+  --line: #d5cbb6;
+  --line-strong: #a89e85;
+  --focus: #225d53;
+  --reference: #225d53;
+  --perturbed: #a3492d;
+  --interval: #ebc7aa;
+  --copper: #a3492d;
+  --loss: #a3492d;
+  --gain: #356c74;
+  --selected: #f1e6d3;
+  --display: Georgia, "Times New Roman", serif;
+  --radius: 4px;
+}
+[data-lab-theme="atlas"] .site-header { border-color: #587569; }
+[data-lab-theme="atlas"] .wordmark { font-family: Georgia, serif; }
+[data-lab-theme="atlas"] h1 { letter-spacing: -.045em; font-weight: 400; }
+[data-lab-theme="atlas"] h2 { letter-spacing: -.02em; font-weight: 500; }
+[data-lab-theme="atlas"] .plot-shell { border-color: var(--line); }
+[data-lab-theme="atlas"] .result-interpretation h3 { font: 600 1.05rem Georgia, serif; }
+[data-lab-theme="atlas"] .locus-panel { background: #f2e9d6; }
+[data-lab-theme="atlas"] .locus-axis::before { border-bottom-color: #c1a886; background: #e2d1b3; }
+[data-lab-theme="atlas"] .locus-region { border-bottom-color: #794432; border-right-color: #ead5bc; }
+[data-lab-theme="atlas"] .locus-coordinates { border-top: 1px solid #b3a48a; padding-top: 5px; }
+
+@media (min-width: 1100px) {
+  [data-lab-theme="atlas"] #compare-regions {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "heading" "experiment" "locus" "result" "detail";
+    row-gap: 16px;
+  }
+  [data-lab-theme="atlas"] #compare-regions .analysis { display: contents; }
+  [data-lab-theme="atlas"] #compare-regions .analysis-header { grid-area: heading; margin: 0; }
+  [data-lab-theme="atlas"] .locus-panel { grid-area: locus; margin: 0; }
+  [data-lab-theme="atlas"] .comparison-panel { grid-area: result; }
+  [data-lab-theme="atlas"] .comparison-detail { grid-area: detail; margin: 0; }
+  [data-lab-theme="atlas"] .locus-axis { height: 57px; }
+  [data-lab-theme="atlas"] .comparison-setup {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) minmax(250px, auto);
+    grid-template-areas: "header settings actions" "mode settings actions";
+    align-items: center;
+  }
+  [data-lab-theme="atlas"] .comparison-setup .experiment-title { grid-area: header; padding-top: 9px; }
+  [data-lab-theme="atlas"] .comparison-setup .mode-note { grid-area: mode; }
+  [data-lab-theme="atlas"] .comparison-setup dl {
+    grid-area: settings;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border: 0;
+    margin: 0 8px;
+  }
+  [data-lab-theme="atlas"] .comparison-setup dl > div { padding: 7px 10px; border: 0; }
+  [data-lab-theme="atlas"] .comparison-setup dd small { display: block; padding: 0; }
+  [data-lab-theme="atlas"] .comparison-setup .run-area {
+    grid-area: actions;
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    column-gap: 8px;
+    align-items: start;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+  [data-lab-theme="atlas"] .comparison-setup .method-action { grid-area: 1 / 2 / span 2; margin: 0; }
+  [data-lab-theme="atlas"] .comparison-setup :is(#compare-progress, #compare-error) { grid-column: 1 / -1; grid-row: 3; }
+  [data-lab-theme="atlas"] #compare-results {
+    display: grid;
+    grid-template-columns: minmax(0, 2.25fr) minmax(245px, 1fr);
+    column-gap: 24px;
+    padding-bottom: 16px;
+  }
+  [data-lab-theme="atlas"] #compare-results > :is(.method-legend, .comparison-axis, #compare-rows) { grid-column: 1; }
+  [data-lab-theme="atlas"] #compare-results .result-interpretation {
+    grid-area: 1 / 2 / span 3;
+    padding: 10px 10px 10px 18px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    margin: 0;
+  }
+}

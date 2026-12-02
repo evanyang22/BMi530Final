@@ -364,27 +364,63 @@ class ExperimentResult:
     model_name: str = ""
 
 
+@dataclass(frozen=True)
+class ReferencePrediction:
+    sequence: str
+    tracks: TrackSet
+
+
 class ExperimentRunner:
     def __init__(self, client: PredictionClient, sequences: SequenceProvider):
         self.client = client
         self.sequences = sequences
 
     def run(self, params: ExperimentParameters, progress: ProgressFn | None = None) -> ExperimentResult:
-        n_replicates = params.effective_replicates
-        total_steps = n_replicates + 2
+        return self.run_regions([params], progress)[0]
 
-        def report(step: int, message: str) -> None:
+    def run_regions(
+        self, regions: list[ExperimentParameters], progress: ProgressFn | None = None, *,
+        shared_reference: ReferencePrediction | None = None,
+        remember_reference: Callable[[ReferencePrediction], None] | None = None,
+    ) -> list[ExperimentResult]:
+        first = regions[0]
+        for params in regions:
+            errors = params.validate()
+            if errors:
+                raise ValueError("Invalid experiment: " + " ".join(errors))
+            if (params.window, params.ontology_curie) != (first.window, first.ontology_curie):
+                raise ValueError("Compared regions must share a context window and cell type.")
+
+        window = first.window
+        total = 2 + sum(params.effective_replicates for params in regions)
+        if shared_reference is None:
             if progress:
-                progress(step / total_steps, message)
+                progress(0, f"Preparing reference sequence for {window.to_ucsc()}...")
+            sequence = self.sequences.fetch(window)
+            if len(sequence) != window.length:
+                raise RuntimeError(f"Fetched {len(sequence)} bp, expected {window.length}")
+            if progress:
+                progress(1 / total, "Predicting reference sequence...")
+            shared_reference = ReferencePrediction(sequence, self.client.predict_rna_seq(sequence, first.ontology_curie))
+        if remember_reference:
+            remember_reference(shared_reference)
+        step = 2
 
-        errors = params.validate()
-        if errors:
-            raise ValueError("Invalid experiment: " + " ".join(errors))
+        def report(message: str) -> None:
+            nonlocal step
+            if progress:
+                progress(step / total, message)
+            step += 1
+
+        results = [self.predict_region(params, shared_reference.sequence, shared_reference.tracks, report, index, len(regions))
+                   for index, params in enumerate(regions, 1)]
+        if progress:
+            progress(1, "Done")
+        return results
+
+    def predict_region(self, params, reference_sequence, reference, report, index, region_count) -> ExperimentResult:
+        n_replicates = params.effective_replicates
         window = params.window
-        report(0, f"Preparing reference sequence for {window.to_ucsc()}...")
-        reference_sequence = self.sequences.fetch(window)
-        if len(reference_sequence) != window.length:
-            raise RuntimeError(f"Fetched {len(reference_sequence)} bp, expected {window.length}")
         start, end = params.region_offsets()
         rng = np.random.default_rng(params.seed)
         perturbed_sequences = [
@@ -392,14 +428,16 @@ class ExperimentRunner:
             for _ in range(n_replicates)
         ]
 
-        report(1, "Predicting reference sequence...")
-        reference = self.client.predict_rna_seq(reference_sequence, params.ontology_curie)
-
         perturbed = []
         for i, seq in enumerate(perturbed_sequences):
-            report(2 + i, f"Predicting perturbed sequence {i + 1}/{n_replicates}...")
+            prefix = f"Region {index}/{region_count}: " if region_count > 1 else ""
+            report(f"{prefix}Predicting perturbed sequence {i + 1}/{n_replicates}...")
             perturbed.append(self.client.predict_rna_seq(seq, params.ontology_curie))
-        report(total_steps, "Done")
+        if region_count > 1 and any(
+            track.values.shape != reference.values.shape or track.resolution != reference.resolution or
+            not track.metadata.equals(reference.metadata) for track in perturbed
+        ):
+            raise RuntimeError("The model returned inconsistent RNA-seq tracks for the compared sequences.")
 
         ref_region = reference_sequence[start:end]
         perturbed_regions = [seq[start:end] for seq in perturbed_sequences]
