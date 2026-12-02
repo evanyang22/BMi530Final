@@ -1,0 +1,28 @@
+html[data-version="3"] {
+  color-scheme: dark;
+  background: #0a2759;
+  font-family: system-ui, sans-serif;
+  --version-paper: #214779;
+  --version-crease: #537fac;
+  --version-hover: #2c5b91;
+  --version-menu: #0d2b54;
+  --version-muted: #a5bdd9;
+  --version-ink: #e7f4ff;
+  --version-highlight: #224975;
+  --version-focus: #b9e8ff;
+  --version-shadow: #040e25aa;
+}
+
+html[data-version="3"] body {
+  margin: 0;
+}
+
+html[data-version="3"] #root {
+  min-height: 100dvh;
+  isolation: isolate;
+}
+
+html[data-version="3"] .versions,
+html[data-version="3"] .versions * {
+  box-sizing: border-box;
+}

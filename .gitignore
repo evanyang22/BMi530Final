@@ -5,6 +5,7 @@ build/
 dist/
 wheels/
 *.egg-info
+node_modules/
 
 # Local Python and Jupyter files
 .venv/
@@ -25,5 +26,3 @@ wheels/
 .DS_Store
 
 alphagenome_api_walkthrough.ipynb
-
-tests/

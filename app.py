@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from functools import lru_cache
@@ -37,20 +38,22 @@ from scripts.genome import (
     cache_dir,
     region_relative_to_tss,
 )
-from scripts.results import TRACK_THEMES, ResultsProcessor, bin_mean, figure_png, summary_figure, tracks_figure
+from scripts.results import ATLAS_TRACK_THEME, ResultsProcessor, bin_mean, figure_png, summary_figure, tracks_figure
 
 
 WEB = Path(__file__).resolve().with_name("web")
-VERSIONS = {"/": 1, "/v2": 2}
+VERSION_3 = WEB / "version-3" / "static"
+VERSIONS = {"/": 1, "/v2": 2, "/v3": 3}
 ASSETS = {
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
+    "/version-switcher.css": ("version-switcher.css", "text/css; charset=utf-8"),
+    "/version-switcher.js": ("version-switcher.js", "text/javascript; charset=utf-8"),
     "/comparison.js": ("comparison.js", "text/javascript; charset=utf-8"),
-    "/comparison.css": ("comparison.css", "text/css; charset=utf-8"),
-    "/designs.css": ("designs.css", "text/css; charset=utf-8"),
+    "/version-2.css": ("version-2.css", "text/css; charset=utf-8"),
     "/interpretation.js": ("interpretation.js", "text/javascript; charset=utf-8"),
-    "/barlow-semibold.woff2": ("barlow-semibold.woff2", "font/woff2"),
 }
+VERSION_2_BLOCK = re.compile(r"^[ \t]*<!-- v2 -->\n(.*?)^[ \t]*<!-- /v2 -->\n", re.MULTILINE | re.DOTALL)
 
 
 # GENCODE v46 coordinates for the offline teaching example.
@@ -429,13 +432,12 @@ def result_payload(job: Job, track: str | None, zoom: str) -> dict:
     start = view.start - proc.result.window.start
     stop = view.end - proc.result.window.start
     n_bins = 1100
-    ref = proc.reference[start:stop]
+    x, reference = bin_mean(proc.reference[start:stop], n_bins)
     matrix = proc.perturbed_matrix[:, start:stop]
     mean = matrix.mean(axis=0)
     sd = matrix.std(axis=0, ddof=1) if len(matrix) > 1 else np.zeros_like(mean)
-    order = [ref, mean, sd]
-    x, _ = bin_mean(ref, n_bins)
-    binned = [np.round(bin_mean(values, n_bins)[1], decimals=5).tolist() for values in order]
+    _, perturbed = bin_mean(mean, n_bins)
+    _, variation = bin_mean(sd, n_bins)
     return {
         "summary": proc.gene_summary(),
         "replicates": json.loads(proc.replicate_summary().to_json(orient="records", double_precision=12)),
@@ -449,7 +451,9 @@ def result_payload(job: Job, track: str | None, zoom: str) -> dict:
         "gene": asdict(proc.result.params.gene) | {"tss": proc.result.params.gene.tss},
         "exons": proc.exons,
         "x": (x + view.start).tolist(),
-        "reference": binned[0], "perturbed": binned[1], "sd": binned[2],
+        "reference": np.round(reference, decimals=5).tolist(),
+        "perturbed": np.round(perturbed, decimals=5).tolist(),
+        "sd": np.round(variation, decimals=5).tolist(),
     }
 
 
@@ -524,51 +528,27 @@ class Dashboard(BaseHTTPRequestHandler):
         self.send_json({"error": public_error(error, key)}, status)
 
     def send_dashboard(self, path):
+        version = VERSIONS[path]
         links = []
         for route, number in VERSIONS.items():
             current = ' aria-current="page"' if route == path else ""
             links.append(f'<a href="{route}"{current}>Version {number}</a>')
-        html = (WEB / "index.html").read_text(encoding="utf-8")
-        if path == "/v2":
-            html = html.replace('data-live-only="false"', 'data-live-only="true" data-lab-theme="atlas"')
-            html = html.replace("<title>Perturbation Lab · BMI530</title>", "<title>Genome Atlas · Perturbation Lab</title>")
-            html = html.replace("</head>", '  <link rel="stylesheet" href="/comparison.css">\n'
-                                '  <link rel="stylesheet" href="/designs.css">\n'
-                                '  <script type="module" src="/comparison.js"></script>\n</head>')
-            html = html.replace('  <main class="page-width workspace"', '  <div class="page-width lab-navigation">'
-                                '<nav class="workspace-nav" aria-label="Lab workspaces">'
-                                '<a href="#work-area" aria-current="page">Single region</a>'
-                                '<a href="#compare-regions">Compare DNA regions</a></nav>'
-                                '</div>\n'
-                                '  <main class="page-width workspace"')
-            html = html.replace("</main>", "</main>\n" + (WEB / "comparison.html").read_text(encoding="utf-8"))
-            html = html.replace('        <fieldset class="form-section" id="target-fields">', """
-        <div class="classroom-setup">
-          <p id="classroom-context">TP53 · K562 · 100 KB · N-masking</p>
-          <label for="classroom-region">Region to change</label>
-          <select id="classroom-region" disabled>
-            <option value="near">Near the transcription start</option>
-            <option value="far">Farther upstream</option>
-            <option value="custom" hidden>Advanced setup</option>
-          </select>
-          <p class="field-hint" id="classroom-interval"></p>
-        </div>
-        <details class="advanced-settings" id="advanced-settings">
-          <summary>Advanced settings</summary>
-        <fieldset class="form-section" id="target-fields">""")
-            html = html.replace('        <div class="run-area">', '        </details>\n        <div class="run-area">', 1)
-            html = html.replace('        <dl class="metrics" id="metrics" hidden>', """
-        <section class="result-interpretation" id="single-interpretation" aria-label="Result in plain English" aria-live="polite" hidden>
-          <h3>What we saw</h3>
-          <p id="single-observation"></p>
-          <h3>Takeaway</h3>
-          <p id="single-takeaway"></p>
-        </section>
-        <details class="technical-summary" id="technical-summary" hidden>
-          <summary>Technical metrics</summary>
-          <dl class="metrics" id="metrics" hidden>""")
-            html = html.replace("</dl>", "</dl>\n        </details>", 1)
-        html = html.replace("<!-- version links -->", "\n".join(links))
+        switcher = (WEB / "version-switcher.html").read_text(encoding="utf-8")
+        switcher = switcher.replace("<!-- version links -->", "\n      ".join(links))
+        if version == 3:
+            html = (VERSION_3 / "index.html").read_text(encoding="utf-8")
+            html = html.replace("<!-- version switcher assets -->", '\n  '.join((
+                '<link rel="stylesheet" href="/version-switcher.css">',
+                '<script type="module" src="/version-switcher.js"></script>',
+            )))
+        else:
+            html = (WEB / "index.html").read_text(encoding="utf-8")
+            html = VERSION_2_BLOCK.sub(r"\1" if version == 2 else "", html)
+            if version == 2:
+                comparison = (WEB / "comparison.html").read_text(encoding="utf-8")
+                html = html.replace("<!-- comparison workspace -->", comparison)
+            html = html.replace("{{version}}", str(version))
+        html = html.replace("<!-- version switcher -->", switcher.strip())
         self.send_content(html.encode(), "text/html; charset=utf-8")
 
     def do_GET(self):
@@ -585,6 +565,15 @@ class Dashboard(BaseHTTPRequestHandler):
                 filename, mime = ASSETS[path]
                 self.send_content((WEB / filename).read_bytes(), mime)
                 return
+            v3_asset = re.fullmatch(r"/v3-assets/assets/([\w-]+\.(js|css))", path)
+            if v3_asset:
+                filename, extension = v3_asset.groups()
+                asset = VERSION_3 / "assets" / filename
+                if not asset.is_file():
+                    raise LookupError("This asset is unavailable.")
+                mime = "text/javascript" if extension == "js" else "text/css"
+                self.send_content(asset.read_bytes(), f"{mime}; charset=utf-8")
+                return
             if path == "/api/state":
                 self.send_json({
                     "hasKey": bool(load_api_key()),
@@ -593,10 +582,8 @@ class Dashboard(BaseHTTPRequestHandler):
                     "maxReplicates": MAX_REPLICATES,
                     "example": EXAMPLE_INPUT,
                     "demoCells": cell_types("demo", None),
+                    "classroom": {"offsets": CLASSROOM_OFFSETS, "width": COMPARISON_WIDTH},
                 })
-                return
-            if path == "/api/classroom":
-                self.send_json({"offsets": CLASSROOM_OFFSETS, "width": COMPARISON_WIDTH})
                 return
             mode = query.get("mode", "demo")
             if path == "/api/genes":
@@ -633,7 +620,7 @@ class Dashboard(BaseHTTPRequestHandler):
         elif route == ["result"]:
             self.send_json(result_payload(job, track, zoom))
         elif len(route) == 2 and route[0] == "export":
-            theme = TRACK_THEMES.get(query.get("design")) if comparison else None
+            theme = ATLAS_TRACK_THEME if comparison else None
             content, mime, filename = export_result(job, route[1], track, zoom, int(query.get("bin", 1)), theme)
             self.send_content(content, mime, filename=filename)
         else:

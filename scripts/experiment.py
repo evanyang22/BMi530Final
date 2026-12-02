@@ -199,7 +199,7 @@ def apply_perturbation(
     return sequence[:start] + region + sequence[end:]
 
 
-# --- sequence statistics used for QC display and tests ---------------------------
+# Sequence statistics for QC display
 
 
 def gc_fraction(seq: str) -> float:
@@ -207,10 +207,6 @@ def gc_fraction(seq: str) -> float:
     counts = Counter(seq)
     acgt = sum(counts[b] for b in "ACGT")
     return (counts["G"] + counts["C"]) / acgt if acgt else 0.0
-
-
-def dinucleotide_counts(seq: str) -> Counter:
-    return Counter(seq[i : i + 2] for i in range(len(seq) - 1))
 
 
 # Model clients

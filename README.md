@@ -16,7 +16,7 @@ Open [http://127.0.0.1:8501](http://127.0.0.1:8501). Press **Control+C** in the 
 
 Open [Version 2](http://127.0.0.1:8501/v2) for the AlphaGenome workspace. **Single region** starts with a near or far TP53 classroom preset. Use **Advanced settings** to change the gene, cell type, or context window. **Compare DNA regions** uses that setup to mask eight 500 bp regions upstream of the selected gene. It expands the context window when needed to fit all eight regions. Select a region on the map or chart to see its RNA-seq tracks. Once the comparison finishes, **Run method check** shuffles each region three times and compares the group results. See [the Version 2 UML diagrams](docs/version-2-uml.md) for the run and scoring workflow.
 
-Use the lower-right page corner to switch between Version 1 and Version 2.
+Use the lower-right page corner to switch between all three versions. [Version 3](http://127.0.0.1:8501/v3) is a fullscreen DNA particle scene. Move the pointer over the strands to see nearby particles grow and brighten.
 
 In Version 1, run a single-region experiment:
 
@@ -29,7 +29,7 @@ The built-in TP53 example and its Demo runs use a synthetic sequence and synthet
 
 ## AlphaGenome API
 
-Put the key in a local `.env` file in this folder, then select **AlphaGenome API** in the app header. You can also enter a key in the page for the current browser session.
+Put the key in a local `.env` file in this folder, or enter it on the page for the current browser session. Version 2 connects automatically. In Version 1, select **AlphaGenome API** in the header.
 
 ```dotenv
 ALPHAGENOME_API_KEY=your-key-here
@@ -52,20 +52,19 @@ Run the cells in order with **Shift+Enter**. In VS Code, select this project's `
 | Path | What it does |
 | --- | --- |
 | `app.py` | Dashboard requests, experiment jobs, and downloads. Run this script to start the app. |
-| `web/` | The page layout (`index.html`), appearance (`styles.css`), and controls and charts (`dashboard.js`). |
-| `perturbation_lab/genome.py` | Genomic coordinates, gene annotations, and reference DNA. |
-| `perturbation_lab/experiment.py` | Experiment settings, sequence changes, and AlphaGenome or Demo predictions. |
-| `perturbation_lab/results.py` | RNA-seq comparisons, summary tables, and PNG exports. |
-| `tests/` | Automated checks for coordinates, sequence edits, and experiment results. |
+| `web/` | Shared dashboard HTML, CSS, and JavaScript, plus the Version 2 comparison workspace and stylesheet. |
+| `scripts/genome.py` | Genomic coordinates, gene annotations, and reference DNA. |
+| `scripts/experiment.py` | Experiment settings, sequence changes, and AlphaGenome or Demo predictions. |
+| `scripts/results.py` | RNA-seq comparisons, summary tables, and PNG exports. |
 | [`alphagenome_api_walkthrough.ipynb`](alphagenome_api_walkthrough.ipynb) | An interactive tutorial with saved AlphaGenome results and Chinese explanations. |
 | [`AGENTS.md`](AGENTS.md) | Short repository instructions for coding agents. |
 
 `pyproject.toml` lists dependencies, `uv.lock` pins their resolved versions, and `.python-version` selects the local Python version. `uv` installs dependencies into the local `.venv/` folder.
 
-Run the offline tests with:
+Version 3's React and Three.js source lives in `web/version-3/src/`. Adjust the strand geometry, palette, motion, and pointer response in [`dnaConfig.ts`](web/version-3/src/dnaConfig.ts). The Python server serves the included Vite build from `web/version-3/static/`. To rebuild after editing Version 3, use Node.js 22.12+ and run:
 
 ```sh
-uv run pytest
+cd web/version-3
+npm ci
+npm run build
 ```
-
-The local Barlow Semi Condensed typeface uses the [SIL Open Font License](web/OFL-Barlow.txt).

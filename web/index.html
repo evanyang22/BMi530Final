@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-live-only="false">
+<html lang="en" data-version="{{version}}">
 
 <head>
   <meta charset="utf-8">
@@ -7,7 +7,12 @@
   <meta name="description" content="Compare predicted RNA-seq before and after a local DNA perturbation.">
   <title>Perturbation Lab</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/version-switcher.css">
   <script type="module" src="/dashboard.js"></script>
+  <!-- v2 -->
+  <link rel="stylesheet" href="/version-2.css">
+  <script type="module" src="/comparison.js"></script>
+  <!-- /v2 -->
 </head>
 
 <body>
@@ -29,6 +34,14 @@
     </div>
   </header>
 
+  <!-- v2 -->
+  <div class="page-width lab-navigation">
+    <nav class="workspace-nav" aria-label="Lab workspaces">
+      <a href="#work-area" aria-current="page">Single region</a>
+      <a href="#compare-regions">Compare DNA regions</a>
+    </nav>
+  </div>
+  <!-- /v2 -->
   <main class="page-width workspace" id="work-area">
     <aside class="experiment" aria-labelledby="experiment-title">
       <div class="experiment-title">
@@ -44,7 +57,21 @@
         </div>
       </form>
       <form id="experiment-form">
-        <fieldset class="form-section" id="target-fields">
+        <!-- v2 -->
+        <div class="classroom-setup">
+          <p id="classroom-context">TP53 · K562 · 100 KB · N-masking</p>
+          <label for="classroom-region">Region to change</label>
+          <select id="classroom-region" disabled>
+            <option value="near">Near the transcription start</option>
+            <option value="far">Farther upstream</option>
+            <option value="custom" hidden>Advanced setup</option>
+          </select>
+          <p class="field-hint" id="classroom-interval"></p>
+        </div>
+        <details class="advanced-settings" id="advanced-settings">
+          <summary>Advanced settings</summary>
+        <!-- /v2 -->
+        <fieldset class="form-section">
           <legend>Target</legend>
           <label for="gene">Gene</label>
           <div class="gene-lookup">
@@ -109,6 +136,9 @@
           </div>
         </fieldset>
 
+        <!-- v2 -->
+        </details>
+        <!-- /v2 -->
         <div class="run-area">
           <p class="form-message" id="design-message" role="status"></p>
           <button class="primary" id="run" type="submit" disabled>
@@ -130,7 +160,7 @@
 
     <section class="analysis" aria-labelledby="stage-title">
       <header class="analysis-header">
-        <div class="stage-heading">
+        <div>
           <h1 id="stage-title">Experiment preview</h1>
           <p id="stage-context" class="stage-context">Preparing the experiment…</p>
           <a class="mobile-jump" href="#experiment-title">Experiment settings</a>
@@ -173,6 +203,16 @@
           <p>Preparing the experiment…</p>
         </div>
         <p class="chart-status" id="chart-status" role="status" hidden></p>
+        <!-- v2 -->
+        <section class="result-interpretation" id="single-interpretation" aria-label="Result in plain English" aria-live="polite" hidden>
+          <h3>What we saw</h3>
+          <p id="single-observation"></p>
+          <h3>Takeaway</h3>
+          <p id="single-takeaway"></p>
+        </section>
+        <details class="technical-summary" id="technical-summary" hidden>
+          <summary>Technical metrics</summary>
+        <!-- /v2 -->
         <dl class="metrics" id="metrics" hidden>
           <div>
             <dt>Gene log₂ fold change</dt>
@@ -191,6 +231,9 @@
             <dd id="coverage"></dd>
           </div>
         </dl>
+        <!-- v2 -->
+        </details>
+        <!-- /v2 -->
       </div>
 
       <p class="coverage-note" id="coverage-note" hidden></p>
@@ -259,23 +302,14 @@
       </section>
     </div>
   </main>
+  <!-- v2 -->
+<!-- comparison workspace -->
+  <!-- /v2 -->
   <footer class="page-width site-footer">
     <span>Human reference assembly hg38 · GENCODE v46</span>
     <span>Predicted RNA-seq for sequence perturbation experiments</span>
   </footer>
-  <div class="versions" id="versions">
-    <button class="version-tab" id="version-tab" type="button" aria-label="Choose dashboard version"
-      aria-expanded="false" aria-controls="version-links">
-      <svg viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-        <path class="version-paper" d="M44 1C43 22 25 39 1 44H44Z" />
-        <path class="version-crease" d="M44 1C43 22 25 39 1 44C12 40 15 34 15 27C28 26 39 17 44 1Z" />
-      </svg>
-    </button>
-    <nav class="version-links" id="version-links" aria-label="Dashboard versions" inert>
-      <p>Version</p>
-      <!-- version links -->
-    </nav>
-  </div>
+  <!-- version switcher -->
 </body>
 
 </html>

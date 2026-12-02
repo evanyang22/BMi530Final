@@ -1,44 +1,17 @@
+import { setVersionsOpen, versionTab } from "/version-switcher.js";
+
 const element = (id) => document.getElementById(id);
 const form = element("experiment-form");
 const canvas = element("chart");
 const context = canvas.getContext("2d");
-const liveOnly = document.documentElement.dataset.liveOnly === "true";
+const liveOnly = document.documentElement.dataset.version === "2";
 const classroom = element("classroom-region");
 const interpretation = classroom ? import("/interpretation.js") : null;
 const state = {
   mode: liveOnly ? "live" : "demo", key: "", settings: null, cellNames: {}, gene: "TP53",
   design: null, designToken: 0, busy: false, runId: null, result: null, resultToken: 0,
-  chart: null, showPreview: false, hover: null,
+  chart: null, hover: null,
 };
-
-const versions = element("versions");
-const versionTab = element("version-tab");
-const versionLinks = element("version-links");
-
-function setVersionsOpen(open) {
-  versionTab.setAttribute("aria-expanded", String(open));
-  versionLinks.inert = !open;
-}
-
-versionTab.addEventListener("click", () => setVersionsOpen(versionLinks.inert));
-versionLinks.addEventListener("click", (event) => {
-  if (!event.target.closest('a[aria-current="page"]')) return;
-  event.preventDefault();
-  setVersionsOpen(false);
-  versionTab.focus();
-});
-document.addEventListener("pointerdown", (event) => {
-  if (!versions.contains(event.target)) setVersionsOpen(false);
-});
-versions.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !versionLinks.inert) {
-    setVersionsOpen(false);
-    versionTab.focus();
-  }
-});
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) setVersionsOpen(false);
-});
 
 const methodHints = {
   n_mask: "Replace bases with N, the symbol for an unknown base.",
@@ -51,11 +24,9 @@ const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFracti
 const signed = (value, digits = 3) => (value >= 0 ? "+" : "−") + Math.abs(value).toFixed(digits);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function request(path, data) {
+export async function request(path, { data, authenticate = false } = {}) {
   const headers = {};
-  if (state.mode === "live" && state.key && (path.startsWith("/api/cell-types") || path === "/api/runs")) {
-    headers.Authorization = "Bearer " + state.key;
-  }
+  if (authenticate && state.key) headers.Authorization = "Bearer " + state.key;
   if (data) headers["Content-Type"] = "application/json";
   const response = await fetch(path, data ? { method: "POST", headers, body: JSON.stringify(data) } : { headers });
   const body = await response.json();
@@ -202,7 +173,6 @@ function queueDesign({ keepResult = false, delay = 0 } = {}) {
   const token = ++state.designToken;
   state.design = null;
   if (!keepResult) {
-    state.showPreview = true;
     state.resultToken++;
     showDesign();
   }
@@ -214,7 +184,7 @@ async function refreshDesign(token, keepResult) {
   const data = formValues();
   if (!data.gene) return;
   try {
-    const design = await request("/api/design", data);
+    const design = await request("/api/design", { data });
     if (token !== state.designToken) return;
     state.design = design;
     if (data.preset !== "custom" || !data.coordinates) element("coordinates").value = design.region.label;
@@ -264,7 +234,7 @@ async function chooseMode(mode, { example = false } = {}) {
   element("mode-note").textContent = state.settings.hasKey && !state.key ? "Using the API key in .env." : "Find RNA-seq tracks through AlphaGenome.";
   queueDesign();
   try {
-    const cells = await request("/api/cell-types?mode=live");
+    const cells = await request("/api/cell-types?mode=live", { authenticate: true });
     if (token !== modelToken) return;
     if (!cells.length) throw new Error("AlphaGenome returned no human RNA-seq cell types.");
     applyCells(cells, priorCell);
@@ -434,7 +404,6 @@ function summaryBars(result) {
 function renderResult(result) {
   const summary = result.summary;
   state.chart = result;
-  state.showPreview = false;
   element("stage-title").textContent = "RNA-seq comparison";
   element("stage-context").textContent = [summary.gene, summary.cell_type.split(" (")[0], summary.perturbation].join(" / ");
   setSource(state.runId === "example" ? "Synthetic example" : summary.model.startsWith("Demo") ? "Synthetic result" : "AlphaGenome API", !summary.model.startsWith("Demo"));
@@ -449,7 +418,7 @@ function renderResult(result) {
   if (classroom) {
     element("technical-summary").hidden = false;
     interpretation.then(({ singleInterpretation }) => {
-      if (state.chart !== result || state.showPreview) return;
+      if (state.chart !== result) return;
       const { observation, takeaway } = singleInterpretation(summary, result.region.length);
       element("single-observation").textContent = observation;
       element("single-takeaway").textContent = takeaway;
@@ -529,7 +498,7 @@ form.addEventListener("submit", async (event) => {
   element("progress-text").textContent = "Starting experiment…";
   setLocked(true);
   try {
-    const { id } = await request("/api/runs", data);
+    const { id } = await request("/api/runs", { data, authenticate: state.mode === "live" });
     let status;
     do {
       status = await request(`/api/runs/${id}`);
@@ -573,7 +542,6 @@ for (const button of document.querySelectorAll("[data-mode]")) {
 }
 element("load-example").addEventListener("click", () => chooseMode("demo", { example: true }));
 element("preview-region").addEventListener("click", () => {
-  state.showPreview = true;
   state.resultToken++;
   showDesign();
   element("stage-title").scrollIntoView({ block: "start" });
@@ -589,7 +557,7 @@ for (const id of ["track", "zoom"]) {
 }
 element("bins").addEventListener("change", refreshDownloads);
 function focusRegion() {
-  if (!state.result || state.showPreview) return;
+  if (!state.result || state.chart !== state.result) return;
   const zoom = state.result.zoom === "region" ? "window" : "region";
   loadResult(state.runId, element("track").value, zoom);
 }
@@ -673,7 +641,7 @@ function drawChart() {
   const showInterval = data.view.chrom === data.region.chrom && intervalX1 < intervalX2;
   const divisions = narrow ? 2 : width < 760 ? 4 : 6;
   const step = (end - start - 1) / divisions;
-  geometry = { left, right, top, bottom, positionAt, xAt, intervalX1, intervalX2, showInterval };
+  geometry = { left, right, top, bottom, positionAt, intervalX1, intervalX2, showInterval };
 
   context.fillStyle = colors.chartGround;
   context.fillRect(0, 0, width, height);
@@ -843,13 +811,8 @@ async function bootstrap() {
     state.settings = await request("/api/state");
     element("replicates").max = state.settings.maxReplicates;
     if (liveOnly) {
-      if (classroom) {
-        state.settings.classroom = await request("/api/classroom");
-        applyClassroom("near");
-        classroom.disabled = false;
-      } else {
-        applyDefaults();
-      }
+      applyClassroom("near");
+      classroom.disabled = false;
       await chooseMode("live");
     } else {
       await chooseMode("demo", { example: true });

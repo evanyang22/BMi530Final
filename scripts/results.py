@@ -8,11 +8,12 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from .experiment import ExperimentResult
 from .genome import GeneInfo, GenomicRegion, interval_mask
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
+
+    from .experiment import ExperimentResult
 
 
 PSEUDOCOUNT = 1.0
@@ -174,9 +175,9 @@ DIFF_NEG = "#4C78A8"
 REGION_COLOR = "#F2CF5B"
 GENE_COLOR = "#333333"
 
-TRACK_THEMES = {
-    "atlas": {"ground": "#FCF8EE", "ink": "#23352D", "line": "#A89E85", "reference": "#225D53",
-              "perturbed": "#A3492D", "region": "#DCA883", "gain": "#356C74", "loss": "#A3492D"},
+ATLAS_TRACK_THEME = {
+    "ground": "#FCF8EE", "ink": "#23352D", "line": "#A89E85", "reference": "#225D53",
+    "perturbed": "#A3492D", "region": "#DCA883", "gain": "#356C74", "loss": "#A3492D",
 }
 
 

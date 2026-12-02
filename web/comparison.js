@@ -1,5 +1,5 @@
 import { summarizeComparison, distanceLabel } from "/interpretation.js";
-import { readComparisonTarget } from "/dashboard.js";
+import { readComparisonTarget, request } from "/dashboard.js";
 
 const element = (id) => document.getElementById(id);
 const section = element("compare-regions");
@@ -19,7 +19,6 @@ const errorBox = element("compare-error");
 const number = new Intl.NumberFormat("en-US");
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 
-let apiKey = "";
 let runId;
 let selectedRegion;
 let summaryVersion = 0;
@@ -45,18 +44,6 @@ document.addEventListener("labtargetchange", () => {
 element("edit-compare-setup").addEventListener("click", () => {
   element("advanced-settings").open = true;
 });
-
-// Read the live key before the single-region form clears the input.
-element("key-form").addEventListener("submit", () => {
-  apiKey = element("api-key").value.trim() || apiKey;
-}, { capture: true });
-
-async function request(path, options) {
-  const response = await fetch(path, options);
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error);
-  return payload;
-}
 
 function showError(error) {
   errorBox.textContent = error.message.includes("API key") ?
@@ -114,9 +101,7 @@ async function syncSetup() {
   if (!gene || !cell) return;
   empty.textContent = "Preparing the eight regions…";
   try {
-    const metadata = await request("/api/comparisons/design", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(selection),
-    });
+    const metadata = await request("/api/comparisons/design", { data: selection });
     if (version !== setupVersion) return;
     setup = selection;
     const strand = metadata.gene.strand === "+" ? "forward" : "reverse";
@@ -196,8 +181,7 @@ function drawLocus({ gene, regions, exons }) {
 function showPlot() {
   plot.hidden = true;
   element("compare-detail-status").textContent = "Loading region tracks…";
-  const params = new URLSearchParams({ track: track.value, zoom: zoom.value, region: selectedRegion,
-                                     design: document.documentElement.dataset.labTheme });
+  const params = new URLSearchParams({ track: track.value, zoom: zoom.value, region: selectedRegion });
   plot.src = `/api/comparisons/${runId}/export/tracks.png?${params}`;
 }
 
@@ -305,10 +289,8 @@ async function runBatch(methodCheck) {
   element("compare-progress-bar").value = 0;
   element("compare-progress-text").textContent = methodCheck ? "Starting method check…" : "Starting comparison…";
   try {
-    const headers = { "Content-Type": "application/json" };
-    if (apiKey) headers.Authorization = "Bearer " + apiKey;
     const route = methodCheck ? `/api/comparisons/${runId}/method-check` : "/api/comparisons";
-    const reply = await request(route, { method: "POST", headers, body: JSON.stringify(methodCheck ? {} : setup) });
+    const reply = await request(route, { data: methodCheck ? {} : setup, authenticate: true });
     const id = methodCheck ? runId : reply.id;
     while (true) {
       const status = await request(methodCheck ? route : `/api/comparisons/${id}`);
