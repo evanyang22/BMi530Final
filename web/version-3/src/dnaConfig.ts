@@ -64,7 +64,7 @@ export const dnaConfig = {
     lightDirection: [0.24, 0.61, 0.76] as XYZ,
   },
   particles: {
-    count: 30000,
+    count: 28000,
     seed: 53004,
     basePairFraction: 0.18,
     sizes: [
@@ -72,7 +72,7 @@ export const dnaConfig = {
       { range: [2.45, 4.55] as Range, weight: 0.48 },
       { range: [4.75, 6.55] as Range, weight: 0.10 },
     ],
-    palette: ['#2183BF', '#2795d2', '#63b8e9', '#a6d9fb', '#d9effc'],
+    palette: ['#155d8a', '#63b8e9', '#a6d9fb', '#deecf5'],
     opacity: [0.51, 1.12] as Range,
     brightness: [0.91, 1.12] as Range,
     lightMix: 0.62,
@@ -101,14 +101,16 @@ export const dnaConfig = {
     historySamples: 10,
   },
   background: {
-    colors: ['#293e61', '#04245c', 'rgb(2, 18, 63)'] as const,
+    colors: ['#4d648d', '#04245c', 'rgb(2, 18, 63)'] as const,
     middleStop: 0.53,
     lowerTint: 0.006,
     grainIntensity: 0.028,
     grainScale: 0.90,
   },
   rendering: {
-    maxPixelRatio: 2,
+    maxPixelRatio: 1.5,
+    idleFramesPerSecond: 15,
+    interactiveFramesPerSecond: 30,
   },
 };
 

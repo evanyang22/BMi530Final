@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { DnaParticleBackground } from './DnaParticleBackground';
+import { LabApp } from './LabApp';
 import './page.css';
 
-createRoot(document.getElementById('root')!).render(<DnaParticleBackground />);
+createRoot(document.getElementById('root')!).render(<LabApp />);

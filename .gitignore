@@ -26,3 +26,5 @@ node_modules/
 .DS_Store
 
 alphagenome_api_walkthrough.ipynb
+
+docs/

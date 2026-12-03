@@ -14,9 +14,11 @@ Open [http://127.0.0.1:8501](http://127.0.0.1:8501). Press **Control+C** in the 
 
 ## Try the dashboard
 
-Open [Version 2](http://127.0.0.1:8501/v2) for the AlphaGenome workspace. **Single region** starts with a near or far TP53 classroom preset. Use **Advanced settings** to change the gene, cell type, or context window. **Compare DNA regions** uses that setup to mask eight 500 bp regions upstream of the selected gene. It expands the context window when needed to fit all eight regions. Select a region on the map or chart to see its RNA-seq tracks. Once the comparison finishes, **Run method check** shuffles each region three times and compares the group results. See [the Version 2 UML diagrams](docs/version-2-uml.md) for the run and scoring workflow.
+Open [Version 2](http://127.0.0.1:8501/v2) for the AlphaGenome workspace. **Single region** starts with a near or far TP53 classroom preset. Use **Advanced settings** to change the gene, cell type, or context window. **Compare DNA regions** uses that setup to mask eight 500 bp regions upstream of the selected gene. It expands the context window when needed to fit all eight regions. Select a region on the map or chart to see its RNA-seq tracks. Once the comparison finishes, **Run method check** shuffles each region three times and compares the group results.
 
-Use the lower-right page corner to switch between all three versions. [Version 3](http://127.0.0.1:8501/v3) is a fullscreen DNA particle scene. Move the pointer over the strands to see nearby particles grow and brighten.
+Use the lower-right page corner to switch between all three versions. [Version 3](http://127.0.0.1:8501/v3) places the live AlphaGenome workspaces above the interactive DNA particle background. Switch between **Single Region** and **Comparison** using the centered control. Open **Appearance** to compare Frosted and Liquid on the current workspace without losing the selected result.
+
+See the [Version 3 UML diagrams](docs/version-3-uml.md) for the React components, Python classes, and prediction workflows.
 
 In Version 1, run a single-region experiment:
 
@@ -29,7 +31,7 @@ The built-in TP53 example and its Demo runs use a synthetic sequence and synthet
 
 ## AlphaGenome API
 
-Put the key in a local `.env` file in this folder, or enter it on the page for the current browser session. Version 2 connects automatically. In Version 1, select **AlphaGenome API** in the header.
+Versions 2 and 3 use the server's `ALPHAGENOME_API_KEY` environment variable or the project’s local `.env` file automatically. In Version 3, click **AlphaGenome** to paste a key for the current page. A pasted key stays in memory until reload. `.env` is ignored by Git, so each person running a clone can provide their own key. In Version 1, select **AlphaGenome API** in the header.
 
 ```dotenv
 ALPHAGENOME_API_KEY=your-key-here

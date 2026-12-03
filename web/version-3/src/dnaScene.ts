@@ -24,7 +24,7 @@ function createRenderer(canvas: HTMLCanvasElement) {
 export function mountDnaScene(
   surface: HTMLElement, canvas: HTMLCanvasElement, fallback: HTMLCanvasElement, config: DnaConfig,
 ) {
-  const { composition, particles, animation, interaction, background } = config;
+  const { composition, particles, animation, interaction, background, rendering } = config;
   const renderer = createRenderer(canvas);
   const scene = new Scene();
   const camera = createCamera(composition);
@@ -92,6 +92,9 @@ export function mountDnaScene(
 
   let frame = 0;
   let lastFrame: number | undefined;
+  let nextRenderAt = 0;
+  let frameInterval = 0;
+  let interactiveUntil = 0;
   let lastSample = -Infinity;
   let nextSample = 0;
   let pointerInside = false;
@@ -106,11 +109,14 @@ export function mountDnaScene(
     cancelAnimationFrame(frame);
     frame = 0;
     lastFrame = undefined;
+    nextRenderAt = 0;
+    frameInterval = 0;
   }
 
   function resetPointer() {
     pointerInside = false;
     pointer.z = 0;
+    interactiveUntil = 0;
     lastSample = -Infinity;
     nextSample = 0;
     for (const sample of history) sample.w = 0;
@@ -124,10 +130,11 @@ export function mountDnaScene(
 
   function draw(now: number) {
     frame = 0;
-    if (needsResize) {
+    const redraw = needsResize;
+    if (redraw) {
       const { width, height } = surface.getBoundingClientRect();
       if (!width || !height) return;
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, config.rendering.maxPixelRatio);
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, rendering.maxPixelRatio);
       const framing = getFraming(width, height, composition);
       if (renderer && !contextLost) {
         renderer.setPixelRatio(pixelRatio);
@@ -147,6 +154,16 @@ export function mountDnaScene(
     if (!renderer || contextLost) return;
 
     if (!motionPreference.matches) {
+      schedule();
+      const rate = now < interactiveUntil ? rendering.interactiveFramesPerSecond : rendering.idleFramesPerSecond;
+      const interval = 1000 / rate;
+      if (redraw || lastFrame === undefined) nextRenderAt = now;
+      else if (frameInterval !== interval) nextRenderAt = lastFrame + interval;
+      frameInterval = interval;
+      // Keep a steady deadline across display refresh rates and skip missed frames.
+      if (now + .75 < nextRenderAt) return;
+      nextRenderAt += interval * Math.max(1, Math.floor((now - nextRenderAt) / interval) + 1);
+
       const delta = lastFrame === undefined ? 0 : Math.max(0, (now - lastFrame) / 1000);
       lastFrame = now;
       const time = uniforms.uTime.value += delta;
@@ -161,7 +178,6 @@ export function mountDnaScene(
           lastSample = time;
         }
       }
-      schedule();
     }
     renderer.render(scene, camera);
   }
@@ -170,6 +186,7 @@ export function mountDnaScene(
     if (pointerInside && pointer.z > 0) {
       history[nextSample].set(pointer.x, pointer.y, uniforms.uTime.value, pointer.z);
       nextSample = (nextSample + 1) % history.length;
+      interactiveUntil = performance.now() + interaction.recovery * 1000;
     }
     pointerInside = false;
     pointer.z = 0;
@@ -187,6 +204,7 @@ export function mountDnaScene(
     if (!pointerInside) pointer.set(x, y, 0);
     target.set(x, y);
     pointerInside = true;
+    interactiveUntil = performance.now() + interaction.recovery * 1000;
   }
 
   function setMotion() {
