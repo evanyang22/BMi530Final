@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { DnaParticleBackground } from './DnaParticleBackground';
-import { AdvancedSettings, Icon, Message, Sheet } from './LabControls';
+import { Icon, Message, Sheet } from './LabControls';
 import { SingleRegion } from './SingleRegion';
 import { Comparison } from './Comparison';
-import { classroomDraft, draftError, experimentInput, number, targetOf, useResource } from './labApi';
-import type { CellType, Design, Draft, LabSettings, Workspace } from './labApi';
+import { comparisonInput, draftError, experimentInput, trackKey, useResource } from './labApi';
+import type { CellType, Design, Draft, LabSettings, TrackPreferences, TrackSelection, Workspace } from './labApi';
 
 type Appearance = 'frosted' | 'liquid';
-type Panel = 'advanced' | 'connection' | 'appearance';
-type Preset = 'near' | 'far' | 'custom';
+type Panel = 'connection' | 'appearance';
 
 const destinations = {
   single: { label: 'Single Region', hash: '#work-area' },
@@ -83,24 +82,25 @@ export function LabApp() {
   const [panel, setPanel] = useState<Panel>();
   const [appearance, setAppearance] = useState<Record<Workspace, Appearance>>({ single: 'frosted', comparison: 'frosted' });
   const [edited, setEdited] = useState<Draft>();
-  const [group, setGroup] = useState<Preset>('near');
+  const [preferences, setPreferences] = useState<TrackPreferences>({});
   const [key, setKey] = useState('');
   const [keyInput, setKeyInput] = useState('');
   const [connecting, setConnecting] = useState(false);
   const settingsRequest = useResource<LabSettings>('/api/state');
   const settings = settingsRequest.data ?? settingsRequest.previous;
   const shouldConnect = Boolean(key || settings?.hasKey);
-  const cells = useResource<CellType[]>(shouldConnect ? '/api/cell-types?mode=live' : null, undefined, key);
+  const cells = useResource<CellType[]>(shouldConnect ? '/api/cell-types' : null, undefined, key);
   const liveCells = cells.data ?? [];
   const connected = !!cells.data?.length;
   const connectionLabel = connected ? 'AlphaGenome API connected' : 'AlphaGenome API disconnected';
-  const draft = edited ?? (settings && classroomDraft(settings, 'near'));
+  const draft = edited ?? settings?.defaultExperiment;
+  const input = draft && experimentInput(draft);
   const cellSelected = !!draft && liveCells.some((cell) => cell.ontology_curie === draft.cell);
   const singleCell = liveCells.find((cell) => cell.ontology_curie === draft?.cell);
-  const cellName = singleCell?.biosample_name ?? (draft?.cell === settings?.example.cell ? 'K562' : draft?.cell || 'Choose a cell type');
-  const validation = draft && settings ? draftError(draft, settings) : '';
-  const designBody = draft && !validation ? JSON.stringify(experimentInput(draft)) : undefined;
-  const design = useResource<Design>(designBody ? '/api/design' : null, designBody);
+  const cellName = singleCell?.biosample_name ?? (draft?.cell === settings?.defaultExperiment.cell ? 'K562' : 'Choose a cell type');
+  const validation = draft ? draftError(draft) : '';
+  const designBody = input && !validation ? JSON.stringify(input) : undefined;
+  const design = useResource<Design>(designBody ? '/api/design' : null, designBody, undefined, 200);
   const material = appearance[workspace];
   const header = useHeaderFade(workspace, Boolean(draft && settings));
   const navigation = useRef(workspace);
@@ -166,16 +166,10 @@ export function LabApp() {
     setPanel('connection');
   }
 
-  function selectPreset(next: 'near' | 'far') {
-    if (!settings) return;
-    setGroup(next);
-    setEdited(classroomDraft(settings, next));
-  }
-
-  function editSharedSetup() {
-    navigate('single');
-    setPanel('advanced');
-  }
+  const selectTrack: TrackSelection = (target, id, choices) => {
+    const choice = choices.find(([index]) => String(index) === id);
+    if (choice) setPreferences((prior) => ({ ...prior, [trackKey(target)]: choice }));
+  };
 
   return (
     <>
@@ -218,7 +212,7 @@ export function LabApp() {
         </header>
 
         <main className="lab-main">
-          {!draft || !settings ? (
+          {!draft || !input || !settings ? (
             <section className="glass-surface data-card boot-card">
               <h1>Single Region</h1>
               {settingsRequest.error ? <Message error onRetry={settingsRequest.retry}>{settingsRequest.error}</Message>
@@ -229,26 +223,20 @@ export function LabApp() {
               <header className="workspace-heading">
                 <h1 id="heading-single" tabIndex={-1}>Single Region</h1>
               </header>
-              <SingleRegion draft={draft} group={group} setGroup={selectPreset} settings={settings}
-                cellName={cellName} connected={connected && cellSelected} keyValue={key} design={design} validation={validation}
-                onAdvanced={() => setPanel('advanced')} onConnect={connected ? () => setPanel('advanced') : openConnection} />
+              <SingleRegion draft={draft} input={input} settings={settings} cells={liveCells} onDraft={setEdited}
+                preferences={preferences} onTrack={selectTrack} connected={connected} cellSelected={cellSelected}
+                keyValue={key} design={design} validation={validation} onConnect={openConnection} />
             </section>
             {visitedComparison && <section id="compare-regions" className="lab-workspace" hidden={workspace !== 'comparison'} aria-labelledby="heading-comparison">
               <header className="workspace-heading">
                 <h1 id="heading-comparison" tabIndex={-1}>Compare DNA Regions</h1>
               </header>
-              <Comparison target={targetOf(draft)} cellName={cellName} connected={connected && cellSelected} keyValue={key}
-                onEdit={editSharedSetup} onConnect={connected ? editSharedSetup : openConnection} />
+              <Comparison input={comparisonInput(input)} cellName={cellName} connected={connected} cellSelected={cellSelected}
+                keyValue={key} methods={settings.perturbations} preferences={preferences} onTrack={selectTrack} />
             </section>}
           </>}
         </main>
 
-        {panel === 'advanced' && draft && settings && (
-          <AdvancedSettings draft={draft} cells={liveCells} settings={settings} regionLabel={design.data?.region.label}
-            geneLabel={design.data && `${design.data.gene.chrom} · ${design.data.gene.strand === '+' ? 'Forward' : 'Reverse'} strand · TSS ${number.format(design.data.gene.tss + 1)}`}
-            onApply={(next) => { setGroup('custom'); setEdited(next); setPanel(undefined); }}
-            onClose={() => setPanel(undefined)} />
-        )}
         {panel === 'connection' && (
           <Sheet title="AlphaGenome Connection" onClose={() => setPanel(undefined)}>
             <form className="sheet-form" onSubmit={(event) => {

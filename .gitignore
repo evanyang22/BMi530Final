@@ -27,4 +27,5 @@ node_modules/
 
 alphagenome_api_walkthrough.ipynb
 
-docs/
+/docs/*
+!/docs/uml.md

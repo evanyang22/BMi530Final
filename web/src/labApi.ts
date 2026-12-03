@@ -16,17 +16,13 @@ export interface Draft extends Target {
   upstream: number | '';
   downstream: number | '';
   coordinates: string;
-  replicates: number | '';
-  seed: number | '';
 }
 
 export interface LabSettings {
   hasKey: boolean;
   windows: Record<string, number>;
   perturbations: Record<Method, string>;
-  maxReplicates: number;
-  example: Draft;
-  classroom: { offsets: Record<'near' | 'far', number>; width: number };
+  defaultExperiment: Draft;
 }
 
 export interface CellType {
@@ -53,7 +49,17 @@ export interface Gene {
 }
 
 type Exons = [number, number][];
-export type TrackChoices = [number, string][];
+type TrackChoice = [number, string];
+export type TrackChoices = TrackChoice[];
+export type TrackPreferences = Record<string, TrackChoice | undefined>;
+export type TrackSelection = (target: Target, id: string, choices: TrackChoices) => void;
+
+export const trackKey = ({ gene, cell }: Target) => JSON.stringify([gene.trim().toUpperCase(), cell]);
+
+export function trackQuery(target: Target, preferences: TrackPreferences): Record<string, string> {
+  const choice = preferences[trackKey(target)];
+  return choice ? { track: String(choice[0]), trackLabel: choice[1] } : {};
+}
 
 export interface Design {
   gene: Gene;
@@ -118,14 +124,13 @@ export interface TestedRegion {
 
 export interface ScoredRegion extends TestedRegion {
   fraction: number | null;
-  shuffle: number[] | null;
+  replicateFractions: number[] | null;
 }
 
 export interface ComparisonDesign {
   gene: Gene;
   exons: Exons;
-  requestedWindow: string;
-  windowLabel: string;
+  calls: number;
   geneFraction: number;
   regions: TestedRegion[];
 }
@@ -136,15 +141,15 @@ interface JobStatus {
   message: string;
 }
 
-export interface ComparisonResult extends Omit<ComparisonDesign, 'regions' | 'requestedWindow'> {
+export interface ComparisonResult extends Omit<ComparisonDesign, 'regions' | 'calls'> {
   regions: ScoredRegion[];
   tracks: TrackChoices;
   track: number;
   cellType: string;
+  method: Method;
+  nReplicates: number;
   width: number;
   medians: Record<'near' | 'far', number | null>;
-  shuffleMedians: Record<'near' | 'far', number | null> | null;
-  methodCheck: JobStatus | null;
 }
 
 class ApiError extends Error {
@@ -175,20 +180,27 @@ interface ResponseState<T> {
   loading: boolean;
 }
 
-export function useResource<T>(url: string | null, body?: string, key?: string, revision = 0) {
+export function useResource<T>(url: string | null, body?: string, key?: string, delay = 0) {
   const [attempt, setAttempt] = useState(0);
-  const signature = url ? JSON.stringify([url, body, key, revision, attempt]) : null;
+  const signature = url ? JSON.stringify([url, body, key, attempt]) : null;
   const [result, setResult] = useState<ResponseState<T> & { signature: string; url?: string }>({ signature: '', loading: false });
 
   useEffect(() => {
     if (!url || !signature) return;
     const abort = new AbortController();
-    request<T>(url, { body, key, signal: abort.signal }).then(
-      (data) => { if (!abort.signal.aborted) setResult({ signature, url, data, loading: false }); },
-      (error) => { if (!abort.signal.aborted) setResult({ signature, error: errorText(error), loading: false }); },
-    );
-    return () => abort.abort();
-  }, [url, body, key, signature]);
+    const fetchResource = () => {
+      request<T>(url, { body, key, signal: abort.signal }).then(
+        (data) => { if (!abort.signal.aborted) setResult({ signature, url, data, loading: false }); },
+        (error) => { if (!abort.signal.aborted) setResult({ signature, error: errorText(error), loading: false }); },
+      );
+    };
+    const timer = delay ? window.setTimeout(fetchResource, delay) : undefined;
+    if (!delay) fetchResource();
+    return () => {
+      window.clearTimeout(timer);
+      abort.abort();
+    };
+  }, [url, body, key, signature, delay]);
 
   const response: ResponseState<T> = signature && signature === result.signature ? result : { loading: Boolean(url) };
   const previous = url && result.url?.split('?')[0] === url.split('?')[0] ? result.data : undefined;
@@ -250,12 +262,11 @@ export function useJob<T>() {
     }
   }
 
-  function start(url: string, payload: object, input: T, key: string, existingId?: string) {
+  function start(url: string, payload: object, input: T, key: string) {
     if (pending.current || active.current) return;
     return execute(async (signal) => {
-      const reply = await request<{ id: string }>(url, { key, body: JSON.stringify(payload), signal });
-      const id = existingId ?? reply.id;
-      return { id, input, statusUrl: existingId ? url : `${url}/${id}` };
+      const { id } = await request<{ id: string }>(url, { key, body: JSON.stringify(payload), signal });
+      return { id, input, statusUrl: `${url}/${id}` };
     });
   }
 
@@ -269,43 +280,28 @@ export const number = new Intl.NumberFormat('en-US');
 export const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 export const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
 export const signed = (value: number, places = 3) => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(places)}`;
-export const targetOf = ({ gene, cell, window }: Target): Target => ({ gene, cell, window });
-
-export function classroomDraft(settings: LabSettings, group: 'near' | 'far'): Draft {
-  const defaults = settings.example;
-  const offset = settings.classroom.offsets[group];
-  return {
-    gene: defaults.gene, cell: defaults.cell, window: '100 KB', perturbation: 'n_mask',
-    preset: 'tss', upstream: offset + settings.classroom.width - 1, downstream: -offset,
-    coordinates: '', replicates: defaults.replicates, seed: defaults.seed,
-  };
-}
-
 export function experimentInput(draft: Draft) {
   return {
-    ...draft, mode: 'live' as const, gene: draft.gene.trim(),
+    ...draft, gene: draft.gene.trim().toUpperCase(),
     upstream: draft.preset === 'tss' ? draft.upstream : 2000,
     downstream: draft.preset === 'tss' ? draft.downstream : 500,
     coordinates: draft.preset === 'custom' ? draft.coordinates.trim() : '',
-    replicates: draft.perturbation === 'n_mask' ? 1 : draft.replicates,
-    seed: draft.perturbation === 'n_mask' ? 0 : draft.seed,
   };
 }
 
-export function draftError(draft: Draft, settings: LabSettings) {
+export type ExperimentInput = ReturnType<typeof experimentInput>;
+
+export function comparisonInput({ gene, cell, window, perturbation }: ExperimentInput) {
+  return { gene, cell, window, perturbation };
+}
+
+export type ComparisonInput = ReturnType<typeof comparisonInput>;
+
+export function draftError(draft: Draft) {
   if (!draft.gene.trim()) return 'Enter a gene symbol.';
   if (draft.preset === 'custom' && !draft.coordinates.trim()) return 'Enter the chromosome, first base, and last base.';
   if (draft.preset === 'tss' && (!Number.isInteger(draft.upstream) || !Number.isInteger(draft.downstream))) {
     return 'Enter whole numbers for the TSS offsets.';
-  }
-  if (draft.perturbation !== 'n_mask') {
-    if (typeof draft.replicates !== 'number' || !Number.isInteger(draft.replicates) ||
-      draft.replicates < 1 || draft.replicates > settings.maxReplicates) {
-      return `Enter between 1 and ${settings.maxReplicates} shuffle replicates.`;
-    }
-    if (typeof draft.seed !== 'number' || !Number.isSafeInteger(draft.seed) || draft.seed < 0) {
-      return 'Enter a whole-number seed of zero or higher.';
-    }
   }
   return '';
 }

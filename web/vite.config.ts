@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  base: '/v3-assets/',
   build: {
     outDir: 'static',
     license: { fileName: 'third-party-licenses.md' },

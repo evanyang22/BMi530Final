@@ -19,7 +19,6 @@ from .genome import GeneInfo, GenomicRegion, SequenceProvider, window_around_tss
 
 # Context windows accepted by AlphaGenome (sequence lengths must match exactly).
 CONTEXT_WINDOWS: dict[str, int] = {
-    "16 KB": 2**14,
     "100 KB": 2**17,
     "500 KB": 2**19,
     "1 MB": 2**20,
@@ -286,66 +285,6 @@ def summarise_cell_types(meta: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-class DemoClient:
-    """Offline stand-in for AlphaGenome that produces a *synthetic* RNA-seq signal.
-
-    The signal is a smoothed function of local CpG and GC density, so the three
-    perturbations change it in characteristic ways. It is only for exercising the
-    GUI without an API key -- its numbers mean nothing biologically.
-    """
-
-    name = "Demo (synthetic, offline)"
-
-    CELL_TYPES = pd.DataFrame(
-        [
-            ("EFO:0002067", "K562", "cell_line"),
-            ("EFO:0001187", "HepG2", "cell_line"),
-            ("EFO:0002824", "HCT116", "cell_line"),
-            ("UBERON:0002048", "lung", "tissue"),
-            ("UBERON:0002107", "liver", "tissue"),
-            ("CL:0000236", "B cell", "primary_cell"),
-        ],
-        columns=["ontology_curie", "biosample_name", "biosample_type"],
-    ).assign(n_tracks=2)
-
-    def rna_seq_cell_types(self) -> pd.DataFrame:
-        return self.CELL_TYPES.copy()
-
-    def predict_rna_seq(self, sequence: str, ontology_curie: str) -> TrackSet:
-        arr = np.frombuffer(sequence.encode("ascii"), dtype=np.uint8)
-        is_gc = np.isin(arr, np.frombuffer(b"GC", dtype=np.uint8)).astype(np.float32)
-        cpg = np.zeros_like(is_gc)
-        cpg[:-1] = (arr[:-1] == ord("C")) & (arr[1:] == ord("G"))
-        is_n = (arr == ord("N")).astype(np.float32)
-        # Per-cell-type scale so different cell types look different.
-        scale = 1.0 + (sum(map(ord, ontology_curie)) % 7) / 7
-        promoter = _moving_average(cpg, 2001) * 400
-        body = _moving_average(is_gc, 301) * 2
-        signal = (promoter + body) * (1 - _moving_average(is_n, 501)) * scale
-        values = np.stack([signal, 0.6 * signal], axis=1).astype(np.float32)
-        metadata = pd.DataFrame(
-            {
-                "name": ["demo polyA plus RNA-seq", "demo polyA plus RNA-seq"],
-                "strand": ["+", "-"],
-                "ontology_curie": [ontology_curie] * 2,
-            }
-        )
-        return TrackSet(values=values, metadata=metadata, resolution=1)
-
-
-def _moving_average(x: np.ndarray, width: int) -> np.ndarray:
-    """Centred moving average (same length as ``x``) computed with a cumulative sum."""
-    csum = np.concatenate([[0.0], np.cumsum(x, dtype=np.float64)])
-    half = width // 2
-    idx = np.arange(len(x))
-    lo = np.clip(idx - half, 0, len(x))
-    hi = np.clip(idx + half + 1, 0, len(x))
-    return ((csum[hi] - csum[lo]) / width).astype(np.float32)
-
-
-# Run the experiment
-
-
 ProgressFn = Callable[[float, str], None]
 
 
@@ -360,12 +299,6 @@ class ExperimentResult:
     model_name: str = ""
 
 
-@dataclass(frozen=True)
-class ReferencePrediction:
-    sequence: str
-    tracks: TrackSet
-
-
 class ExperimentRunner:
     def __init__(self, client: PredictionClient, sequences: SequenceProvider):
         self.client = client
@@ -375,9 +308,7 @@ class ExperimentRunner:
         return self.run_regions([params], progress)[0]
 
     def run_regions(
-        self, regions: list[ExperimentParameters], progress: ProgressFn | None = None, *,
-        shared_reference: ReferencePrediction | None = None,
-        remember_reference: Callable[[ReferencePrediction], None] | None = None,
+        self, regions: list[ExperimentParameters], progress: ProgressFn | None = None,
     ) -> list[ExperimentResult]:
         first = regions[0]
         for params in regions:
@@ -389,17 +320,14 @@ class ExperimentRunner:
 
         window = first.window
         total = 2 + sum(params.effective_replicates for params in regions)
-        if shared_reference is None:
-            if progress:
-                progress(0, f"Preparing reference sequence for {window.to_ucsc()}...")
-            sequence = self.sequences.fetch(window)
-            if len(sequence) != window.length:
-                raise RuntimeError(f"Fetched {len(sequence)} bp, expected {window.length}")
-            if progress:
-                progress(1 / total, "Predicting reference sequence...")
-            shared_reference = ReferencePrediction(sequence, self.client.predict_rna_seq(sequence, first.ontology_curie))
-        if remember_reference:
-            remember_reference(shared_reference)
+        if progress:
+            progress(0, f"Preparing reference sequence for {window.to_ucsc()}...")
+        sequence = self.sequences.fetch(window)
+        if len(sequence) != window.length:
+            raise RuntimeError(f"Fetched {len(sequence)} bp, expected {window.length}")
+        if progress:
+            progress(1 / total, "Predicting reference sequence...")
+        reference = self.client.predict_rna_seq(sequence, first.ontology_curie)
         step = 2
 
         def report(message: str) -> None:
@@ -408,7 +336,7 @@ class ExperimentRunner:
                 progress(step / total, message)
             step += 1
 
-        results = [self.predict_region(params, shared_reference.sequence, shared_reference.tracks, report, index, len(regions))
+        results = [self.predict_region(params, sequence, reference, report, index, len(regions))
                    for index, params in enumerate(regions, 1)]
         if progress:
             progress(1, "Done")

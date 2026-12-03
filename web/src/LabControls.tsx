@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { draftError, number, useResource } from './labApi';
+import { useResource } from './labApi';
 import type { CellType, Draft, LabSettings, Method } from './labApi';
 
 const glyphs = {
-  sliders: 'M4 7h6m4 0h6M4 17h10m4 0h2M10 5v4m4 6v4',
   chevron: 'm7 10 5 5 5-5',
   arrow: 'M5 12h14m-6-6 6 6-6 6',
   play: 'm9 5 11 7-11 7z',
@@ -51,7 +50,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     return () => {
       node.close();
       if (trigger?.isConnected && !trigger.closest('[hidden]')) trigger.focus();
-      else document.querySelector<HTMLElement>('#work-area:not([hidden]) .advanced-trigger')?.focus();
+      else document.querySelector<HTMLElement>('.workspace-switch [aria-current]')?.focus();
     };
   }, []);
 
@@ -79,7 +78,7 @@ function GeneSearch({ value, onChange }: { value: string; onChange: (value: stri
     return () => window.clearTimeout(timer);
   }, [open, value]);
   const matches = useResource<string[]>(open && query && query === value.trim()
-    ? `/api/genes?mode=live&q=${encodeURIComponent(query)}` : null);
+    ? `/api/genes?q=${encodeURIComponent(query)}` : null);
   const suggestions = matches.data ?? [];
   function choose(symbol: string) {
     onChange(symbol);
@@ -124,92 +123,70 @@ function GeneSearch({ value, onChange }: { value: string; onChange: (value: stri
   );
 }
 
-const methodHints: Record<Method, string> = {
-  n_mask: 'Replace the selected bases with N.',
-  gc_shuffle: 'Reorder bases while keeping the count of each letter.',
-  dinucleotide_shuffle: 'Reorder bases while keeping the count of each two-letter pair.',
-};
-
-export function AdvancedSettings({ draft, cells, settings, regionLabel, geneLabel, onApply, onClose }: {
+export function ExperimentFields({ draft, cells, settings, regionLabel, onChange }: {
   draft: Draft;
   cells: CellType[];
   settings: LabSettings;
   regionLabel?: string;
-  geneLabel?: string;
-  onApply: (draft: Draft) => void;
-  onClose: () => void;
+  onChange: (draft: Draft) => void;
 }) {
-  const [edit, setEdit] = useState({ ...draft, coordinates: draft.coordinates || regionLabel || '' });
-  const [error, setError] = useState('');
   function update<K extends keyof Draft>(field: K, value: Draft[K]) {
-    setEdit((prior) => ({ ...prior, [field]: value }));
-    setError('');
+    onChange({ ...draft, [field]: value });
   }
-  function numeric(field: 'upstream' | 'downstream' | 'replicates' | 'seed', label: string, min?: number, max?: number) {
-    return (
-      <label>{label}
-        <input type="number" value={edit[field]} min={min} max={max} step="1" required
-          onChange={(event) => update(field, event.currentTarget.value === '' ? '' : event.currentTarget.valueAsNumber)} />
-      </label>
-    );
+
+  function offset(field: 'upstream' | 'downstream', label: string) {
+    return <label>{label}
+      <input type="number" value={draft[field]} step="1"
+        onChange={(event) => update(field, Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber : '')} />
+    </label>;
   }
 
   return (
-    <Sheet title="Advanced Settings" onClose={onClose}>
-      <form className="sheet-form" onSubmit={(event) => {
-        event.preventDefault();
-        const invalid = draftError(edit, settings);
-        if (invalid) setError(invalid);
-        else onApply({ ...edit, gene: edit.gene.trim().toUpperCase() });
-      }}>
-        <fieldset>
-          <legend>Target</legend>
-          <GeneSearch value={edit.gene} onChange={(value) => update('gene', value)} />
-          {geneLabel && edit.gene === draft.gene && <small>{geneLabel}</small>}
-          <label>Cell type
-            <select value={edit.cell} onChange={(event) => update('cell', event.currentTarget.value)}>
-              {!cells.some((cell) => cell.ontology_curie === edit.cell) &&
-                <option value={edit.cell}>{cells.length ? 'Choose a cell type' : 'Connect to load cell types'}</option>}
-              {cells.map((cell) => <option key={cell.ontology_curie} value={cell.ontology_curie}>
-                {cell.biosample_name} · {cell.ontology_curie} ({number.format(cell.n_tracks)} tracks)
-              </option>)}
-            </select>
-          </label>
-          <label>Context window
-            <select value={edit.window} onChange={(event) => update('window', event.currentTarget.value)}>
-              {Object.keys(settings.windows).map((window) => <option key={window}>{window}</option>)}
-            </select>
-          </label>
-        </fieldset>
-        <fieldset>
-          <legend>Perturbation</legend>
-          <label>Method
-            <select value={edit.perturbation} onChange={(event) => update('perturbation', event.currentTarget.value as Method)}>
-              {Object.entries(settings.perturbations).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <small>{methodHints[edit.perturbation]}</small>
-          <label>Region
-            <select value={edit.preset} onChange={(event) => update('preset', event.currentTarget.value as Draft['preset'])}>
-              <option value="tss">Relative to transcription start</option>
-              <option value="gene">Gene body</option>
-              <option value="custom">Custom coordinates</option>
-            </select>
-          </label>
-          {edit.preset === 'tss' && <div className="field-pair">{numeric('upstream', 'Upstream (bp)')}{numeric('downstream', 'Downstream (bp)')}</div>}
-          {edit.preset === 'custom' && <label>Chromosome:start–end
-            <input value={edit.coordinates} required spellCheck={false} aria-describedby="lab-coordinate-format"
-              onChange={(event) => update('coordinates', event.currentTarget.value)} />
-            <small id="lab-coordinate-format">1-based, inclusive</small>
-          </label>}
-          {edit.perturbation !== 'n_mask' && <div className="field-pair">
-            {numeric('replicates', 'Shuffle replicates', 1, settings.maxReplicates)}
-            {numeric('seed', 'Random seed', 0)}
-          </div>}
-        </fieldset>
-        {error && <Message error>{error}</Message>}
-        <footer className="sheet-actions"><button className="button-primary" type="submit">Apply Settings<Icon name="arrow" /></button></footer>
-      </form>
-    </Sheet>
+    <div className="experiment-fields">
+      <div className="experiment-targets">
+        <GeneSearch value={draft.gene} onChange={(value) => update('gene', value)} />
+        <label>Cell type
+          <select value={draft.cell} onChange={(event) => update('cell', event.currentTarget.value)}>
+            {!cells.some((cell) => cell.ontology_curie === draft.cell) && (
+              <option value={draft.cell}>{cells.length ? 'Choose a cell type' : 'Connect to load cell types'}</option>
+            )}
+            {cells.map((cell) => <option key={cell.ontology_curie} value={cell.ontology_curie}>{cell.biosample_name}</option>)}
+          </select>
+        </label>
+        <label>Context window
+          <select value={draft.window} onChange={(event) => update('window', event.currentTarget.value)}>
+            {Object.keys(settings.windows).map((window) => <option key={window}>{window}</option>)}
+          </select>
+        </label>
+        <label>Method
+          <select value={draft.perturbation}
+            onChange={(event) => update('perturbation', event.currentTarget.value as Method)}>
+            {Object.entries(settings.perturbations).map(([value, label]) => (
+              <option key={value} value={value}>{value === 'gc_shuffle' ? 'GC shuffle' : label}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="experiment-region">
+        <label>Region
+          <select value={draft.preset} onChange={(event) => {
+            const preset = event.currentTarget.value as Draft['preset'];
+            onChange({ ...draft, preset, coordinates: draft.coordinates || (preset === 'custom' ? regionLabel || '' : '') });
+          }}>
+            <option value="tss">Relative to transcription start</option>
+            <option value="gene">Gene body</option>
+            <option value="custom">Custom coordinates</option>
+          </select>
+        </label>
+        {draft.preset === 'tss' && <div className="field-pair">
+          {offset('upstream', 'Upstream (bp)')}{offset('downstream', 'Downstream (bp)')}
+        </div>}
+        {draft.preset === 'custom' && <label>Chromosome:start–end
+          <input value={draft.coordinates} spellCheck={false} aria-describedby="lab-coordinate-format"
+            onChange={(event) => update('coordinates', event.currentTarget.value)} />
+          <small id="lab-coordinate-format">1-based, inclusive</small>
+        </label>}
+      </div>
+    </div>
   );
 }

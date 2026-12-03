@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { distanceLabel } from '../../interpretation.js';
+import { distanceLabel } from './interpretation.js';
 import { decimal, number, percent, signed } from './labApi';
 import type { ComparisonDesign, Design, Gene, Interval, ScoredRegion, TrackResult } from './labApi';
 
@@ -134,7 +134,7 @@ export function ComparisonLocus({ design, selected, select }: {
         <div><strong>{gene.gene_name} {gene.strand === '+' ? '→' : '←'}</strong><span>{gene.chrom} · position (bp)</span></div>
         <div className="locus-legend">
           <span><i className="locus-key-exon" />Exons</span>
-          <span><i className="locus-key-interval" />N-masked intervals</span>
+          <span><i className="locus-key-interval" />Tested intervals</span>
         </div>
       </div>
       <div ref={container}>
@@ -303,7 +303,7 @@ export function SignalPlot({ result, onFocusRegion }: { result: TrackResult; onF
 export function RemainingSignal({ regions, selected, select }: {
   regions: ScoredRegion[]; selected: number; select: (index: number) => void;
 }) {
-  const max = Math.max(1.15, ...regions.flatMap((region) => [region.fraction ?? 0, ...(region.shuffle ?? [])])) * 1.03;
+  const max = Math.max(1.15, ...regions.flatMap((region) => [region.fraction ?? 0, ...(region.replicateFractions ?? [])])) * 1.03;
   return (
     <div className="remaining-chart">
       <div className="remaining-axis" aria-hidden="true">
@@ -314,17 +314,18 @@ export function RemainingSignal({ regions, selected, select }: {
         <h3>{group === 'near' ? 'Near the transcription start' : 'Farther upstream'}</h3>
         {regions.filter((region) => region.group === group).map((region) => {
           const caption = region.fraction === null ? 'N/A' : percent.format(region.fraction);
-          const shuffle = region.shuffle?.map((value) => percent.format(value)).join(', ');
+          const replicates = region.replicateFractions;
+          const values = replicates?.map((value) => percent.format(value)).join(', ');
           return <button className="remaining-row" key={region.index} type="button" aria-pressed={selected === region.index}
-            aria-label={`${distanceLabel(region)}, ${region.coordinates}, masking ${caption}${shuffle ? `, shuffles ${shuffle}` : ''}`}
-            title={`${region.coordinates} · Masking ${caption}${shuffle ? ` · Shuffles ${shuffle}` : ''}`}
+            aria-label={`Interval ${region.index + 1}, ${distanceLabel(region)}, ${region.coordinates}, ${caption} remaining${values ? ` on average. Runs: ${values}` : ''}`}
+            title={`${region.coordinates} · ${caption} remaining${values ? ` on average · Runs: ${values}` : ''}`}
             onClick={() => select(region.index)}>
             <span>{number.format(region.offset)} bp</span>
-            <span className="remaining-track" aria-hidden="true">
+            <span className={replicates ? 'remaining-track remaining-replicates' : 'remaining-track'} aria-hidden="true">
               <i className="reference-baseline" style={{ left: `${100 / max}%` }} />
-              {region.fraction !== null && <i className="masking-bar" style={{ width: `${100 * region.fraction / max}%` }} />}
-              {region.shuffle?.map((value, i) => <i key={i} className="shuffle-dot"
-                style={{ left: `${100 * value / max}%`, top: `${24 + 26 * i}%` }} />)}
+              {region.fraction !== null && <i className="remaining-bar" style={{ width: `${100 * region.fraction / max}%` }} />}
+              {replicates?.map((value, i) => <i key={i} className="shuffle-dot"
+                style={{ left: `${100 * value / max}%`, top: `${100 * (i + 1) / (replicates.length + 1)}%` }} />)}
             </span>
             <strong>{caption}</strong>
           </button>;
