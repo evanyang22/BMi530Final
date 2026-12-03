@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
 import { DnaParticleBackground } from './DnaParticleBackground';
 import { Icon, Message, Sheet } from './LabControls';
 import { SingleRegion } from './SingleRegion';
@@ -7,7 +7,6 @@ import { Comparison } from './Comparison';
 import { comparisonInput, draftError, experimentInput, trackKey, useResource } from './labApi';
 import type { CellType, Design, Draft, LabSettings, TrackPreferences, TrackSelection, Workspace } from './labApi';
 
-type Appearance = 'frosted' | 'liquid';
 type Panel = 'connection' | 'appearance';
 
 const destinations = {
@@ -19,18 +18,13 @@ function currentWorkspace(): Workspace {
   return location.hash === destinations.comparison.hash ? 'comparison' : 'single';
 }
 
-const styles = [
-  { id: 'frosted', label: 'Frosted' },
-  { id: 'liquid', label: 'Liquid Glass' },
-] as const;
-
 function useHeaderFade(workspace: Workspace, ready: boolean) {
   const header = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const bar = header.current;
-    const title = document.getElementById(`heading-${workspace}`);
-    if (!bar || !ready || !title) return;
+    const setup = document.querySelector(`${destinations[workspace].hash} .setup-bar`);
+    if (!bar || !ready || !setup) return;
 
     const brand = bar.querySelector<HTMLButtonElement>('.brand-mark');
     const controls = Array.from(bar.querySelectorAll<HTMLElement>('.workspace-switch, .header-tools'));
@@ -39,10 +33,8 @@ function useHeaderFade(workspace: Workspace, ready: boolean) {
 
     const update = () => {
       frame = 0;
-      const heading = title.getBoundingClientRect();
-      const overlap = bar.getBoundingClientRect().bottom - heading.top;
-      const fadeDistance = Math.min(150, Math.max(104, heading.height * 1.65));
-      const progress = Math.min(1, Math.max(0, overlap / fadeDistance));
+      const overlap = bar.getBoundingClientRect().bottom - setup.getBoundingClientRect().top;
+      const progress = Math.min(1, Math.max(0, overlap / 120));
       const eased = progress * progress * (3 - 2 * progress);
       const hidden = progress >= 1;
       const collapse = reducedMotion.matches ? Number(hidden) : eased;
@@ -61,7 +53,7 @@ function useHeaderFade(workspace: Workspace, ready: boolean) {
 
     const observer = new ResizeObserver(schedule);
     observer.observe(bar);
-    observer.observe(title);
+    observer.observe(setup);
     window.addEventListener('scroll', schedule, { passive: true });
     reducedMotion.addEventListener('change', schedule);
     schedule();
@@ -80,7 +72,7 @@ export function LabApp() {
   const [workspace, setWorkspace] = useState(currentWorkspace);
   const [visitedComparison, setVisitedComparison] = useState(() => currentWorkspace() === 'comparison');
   const [panel, setPanel] = useState<Panel>();
-  const [appearance, setAppearance] = useState<Record<Workspace, Appearance>>({ single: 'frosted', comparison: 'frosted' });
+  const [appearance, setAppearance] = useState(0);
   const [edited, setEdited] = useState<Draft>();
   const [preferences, setPreferences] = useState<TrackPreferences>({});
   const [key, setKey] = useState('');
@@ -101,7 +93,8 @@ export function LabApp() {
   const validation = draft ? draftError(draft) : '';
   const designBody = input && !validation ? JSON.stringify(input) : undefined;
   const design = useResource<Design>(designBody ? '/api/design' : null, designBody, undefined, 200);
-  const material = appearance[workspace];
+  const material = { '--glass': appearance / 100 } as CSSProperties;
+  const appearanceLabel = appearance === 0 ? 'Frosted' : appearance === 100 ? 'Liquid Glass' : `${appearance}% toward Liquid Glass`;
   const header = useHeaderFade(workspace, Boolean(draft && settings));
   const navigation = useRef(workspace);
   const scrollPositions = useRef<Record<Workspace, number>>({ single: 0, comparison: 0 });
@@ -174,12 +167,21 @@ export function LabApp() {
   return (
     <>
       <DnaParticleBackground />
-      <div className="lab-app" data-material={material} data-workspace={workspace}>
+      <div className="lab-app" style={material} data-workspace={workspace} data-refracting={appearance > 0 || undefined}>
+        <svg className="glass-filter" width="0" height="0" aria-hidden="true">
+          <defs>
+            <filter id="lab-liquid-refraction" colorInterpolationFilters="sRGB">
+              <feTurbulence type="fractalNoise" baseFrequency=".010 .018" numOctaves="1" seed="8" result="ripples" />
+              <feDisplacementMap in="SourceGraphic" in2="ripples" scale={24 * (appearance / 100) ** 2}
+                xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+          </defs>
+        </svg>
         <a className="lab-skip" href={`#heading-${workspace}`} onClick={(event) => {
           event.preventDefault();
           const heading = document.getElementById(`heading-${workspace}`);
           heading?.focus({ preventScroll: true });
-          heading?.scrollIntoView({ block: 'start' });
+          heading?.parentElement?.scrollIntoView({ block: 'start' });
         }}>Skip to workspace</a>
         <header className="lab-header" ref={header}>
           <div className="lab-brand">
@@ -214,23 +216,19 @@ export function LabApp() {
         <main className="lab-main">
           {!draft || !input || !settings ? (
             <section className="glass-surface data-card boot-card">
-              <h1>Single Region</h1>
+              <h1 id={`heading-${workspace}`} tabIndex={-1}>{destinations[workspace].label}</h1>
               {settingsRequest.error ? <Message error onRetry={settingsRequest.retry}>{settingsRequest.error}</Message>
                 : <Message>Loading the experiment setup…</Message>}
             </section>
           ) : <>
             <section id="work-area" className="lab-workspace" hidden={workspace !== 'single'} aria-labelledby="heading-single">
-              <header className="workspace-heading">
-                <h1 id="heading-single" tabIndex={-1}>Single Region</h1>
-              </header>
+              <h1 className="sr-only" id="heading-single" tabIndex={-1}>{destinations.single.label}</h1>
               <SingleRegion draft={draft} input={input} settings={settings} cells={liveCells} onDraft={setEdited}
                 preferences={preferences} onTrack={selectTrack} connected={connected} cellSelected={cellSelected}
                 keyValue={key} design={design} validation={validation} onConnect={openConnection} />
             </section>
             {visitedComparison && <section id="compare-regions" className="lab-workspace" hidden={workspace !== 'comparison'} aria-labelledby="heading-comparison">
-              <header className="workspace-heading">
-                <h1 id="heading-comparison" tabIndex={-1}>Compare DNA Regions</h1>
-              </header>
+              <h1 className="sr-only" id="heading-comparison" tabIndex={-1}>{destinations.comparison.label}</h1>
               <Comparison input={comparisonInput(input)} cellName={cellName} connected={connected} cellSelected={cellSelected}
                 keyValue={key} methods={settings.perturbations} preferences={preferences} onTrack={selectTrack} />
             </section>}
@@ -266,15 +264,12 @@ export function LabApp() {
           </Sheet>
         )}
         {panel === 'appearance' && (
-          <Sheet title="Appearance" onClose={() => setPanel(undefined)}>
-            <fieldset className="material-options">
-              <legend className="sr-only">Workspace material</legend>
-              {styles.map(({ id, label }) => <label key={id}>
-                <input type="radio" name="lab-material" checked={material === id}
-                  onChange={() => setAppearance((prior) => ({ ...prior, [workspace]: id }))} />
-                <strong>{label}</strong>
-              </label>)}
-            </fieldset>
+          <Sheet title="Appearance" className="glass-surface appearance-sheet" onClose={() => setPanel(undefined)}>
+            <div className="material-slider">
+              <input type="range" min={0} max={100} value={appearance} aria-label="Glass transparency" aria-valuetext={appearanceLabel}
+                onChange={(event) => setAppearance(event.currentTarget.valueAsNumber)} />
+              <div className="material-endpoints" aria-hidden="true"><span>Frosted</span><span>Liquid Glass</span></div>
+            </div>
             <div className="sheet-actions"><button type="button" className="button-primary" onClick={() => setPanel(undefined)}>Done</button></div>
           </Sheet>
         )}

@@ -62,7 +62,7 @@ export function trackQuery(target: Target, preferences: TrackPreferences): Recor
 }
 
 export interface Design {
-  gene: Gene;
+  gene: Gene & { label: string };
   window: Interval;
   region: Interval;
   exons: Exons;

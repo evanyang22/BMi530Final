@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,15 +25,8 @@ UCSC_API_URL = "https://api.genome.ucsc.edu"
 
 
 def cache_dir() -> Path:
-    """Reuse an existing index, or place new downloads in the project's cache."""
-    project = Path(__file__).resolve().parents[1]
-    path = project / ".cache"
-    override = os.getenv("BMI530_CACHE")
-    if override:
-        path = Path(override).expanduser()
-    elif not (path / GENCODE_COMPACT_NAME).is_file():
-        existing = (project / ".venv" / "bmi530-cache", Path.home() / ".cache" / "bmi530")
-        path = next((p for p in existing if (p / GENCODE_COMPACT_NAME).is_file()), path)
+    """Use the project's cache directory for GENCODE annotations."""
+    path = Path(__file__).resolve().parents[1] / ".cache"
     path.mkdir(parents=True, exist_ok=True)
     return path
 

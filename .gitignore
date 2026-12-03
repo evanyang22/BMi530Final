@@ -19,7 +19,6 @@ node_modules/
 .claude/
 .codex/
 .agents/
-.impeccable/
 
 # Local genome data and macOS metadata
 .cache/
@@ -28,4 +27,3 @@ node_modules/
 alphagenome_api_walkthrough.ipynb
 
 /docs/*
-!/docs/uml.md

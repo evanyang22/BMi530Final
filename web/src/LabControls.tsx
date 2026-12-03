@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { useResource } from './labApi';
+import { percent, useResource } from './labApi';
 import type { CellType, Draft, LabSettings, Method } from './labApi';
 
 const glyphs = {
@@ -21,6 +21,22 @@ export function Icon({ name }: { name: keyof typeof glyphs }) {
   );
 }
 
+export function RunButton({ label, progress, disabled, onClick }: {
+  label: string; progress: number | undefined; disabled: boolean; onClick: () => void;
+}) {
+  return (
+    <div className="run-action">
+      <button className="button-primary glass-control run-button" type="button" disabled={disabled}
+        data-running={progress !== undefined || undefined} aria-label={label} onClick={onClick}>
+        {progress === undefined ? <><Icon name="play" />Run</> : (
+          <span className="run-fill" aria-hidden="true" style={{ inlineSize: `${progress * 100}%` }} />
+        )}
+      </button>
+      <span className="sr-only" role="status">{progress !== undefined && `${label} in progress · ${percent.format(progress)}`}</span>
+    </div>
+  );
+}
+
 export function Message({ children, error = false, onRetry }: {
   children: ReactNode; error?: boolean; onRetry?: () => void;
 }) {
@@ -32,16 +48,9 @@ export function Message({ children, error = false, onRetry }: {
   );
 }
 
-export function Progress({ message, progress }: { message: string; progress: number }) {
-  return (
-    <div className="lab-progress">
-      <progress aria-label="Prediction progress" max={1} value={progress} />
-      <span role="status">{message}</span>
-    </div>
-  );
-}
-
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, className = '', onClose, children }: {
+  title: string; className?: string; onClose: () => void; children: ReactNode;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = dialog.current!;
@@ -55,7 +64,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   }, []);
 
   return (
-    <dialog className="lab-sheet" ref={dialog} aria-labelledby="lab-sheet-title" onCancel={(event) => {
+    <dialog className={`lab-sheet ${className}`} ref={dialog} aria-labelledby="lab-sheet-title" onCancel={(event) => {
       event.preventDefault();
       onClose();
     }}>
@@ -123,11 +132,12 @@ function GeneSearch({ value, onChange }: { value: string; onChange: (value: stri
   );
 }
 
-export function ExperimentFields({ draft, cells, settings, regionLabel, onChange }: {
+export function ExperimentFields({ draft, cells, settings, regionLabel, geneLabel, onChange }: {
   draft: Draft;
   cells: CellType[];
   settings: LabSettings;
   regionLabel?: string;
+  geneLabel?: string;
   onChange: (draft: Draft) => void;
 }) {
   function update<K extends keyof Draft>(field: K, value: Draft[K]) {
@@ -143,50 +153,60 @@ export function ExperimentFields({ draft, cells, settings, regionLabel, onChange
 
   return (
     <div className="experiment-fields">
-      <div className="experiment-targets">
-        <GeneSearch value={draft.gene} onChange={(value) => update('gene', value)} />
-        <label>Cell type
-          <select value={draft.cell} onChange={(event) => update('cell', event.currentTarget.value)}>
-            {!cells.some((cell) => cell.ontology_curie === draft.cell) && (
-              <option value={draft.cell}>{cells.length ? 'Choose a cell type' : 'Connect to load cell types'}</option>
-            )}
-            {cells.map((cell) => <option key={cell.ontology_curie} value={cell.ontology_curie}>{cell.biosample_name}</option>)}
-          </select>
-        </label>
-        <label>Context window
-          <select value={draft.window} onChange={(event) => update('window', event.currentTarget.value)}>
-            {Object.keys(settings.windows).map((window) => <option key={window}>{window}</option>)}
-          </select>
-        </label>
-        <label>Method
-          <select value={draft.perturbation}
-            onChange={(event) => update('perturbation', event.currentTarget.value as Method)}>
-            {Object.entries(settings.perturbations).map(([value, label]) => (
-              <option key={value} value={value}>{value === 'gc_shuffle' ? 'GC shuffle' : label}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="experiment-region">
-        <label>Region
-          <select value={draft.preset} onChange={(event) => {
-            const preset = event.currentTarget.value as Draft['preset'];
-            onChange({ ...draft, preset, coordinates: draft.coordinates || (preset === 'custom' ? regionLabel || '' : '') });
-          }}>
-            <option value="tss">Relative to transcription start</option>
-            <option value="gene">Gene body</option>
-            <option value="custom">Custom coordinates</option>
-          </select>
-        </label>
-        {draft.preset === 'tss' && <div className="field-pair">
-          {offset('upstream', 'Upstream (bp)')}{offset('downstream', 'Downstream (bp)')}
-        </div>}
-        {draft.preset === 'custom' && <label>Chromosome:start–end
-          <input value={draft.coordinates} spellCheck={false} aria-describedby="lab-coordinate-format"
-            onChange={(event) => update('coordinates', event.currentTarget.value)} />
-          <small id="lab-coordinate-format">1-based, inclusive</small>
-        </label>}
-      </div>
+      <fieldset className="experiment-group">
+        <legend>Target</legend>
+        <div className="experiment-grid">
+          <GeneSearch value={draft.gene} onChange={(value) => update('gene', value)} />
+          <label>Cell type
+            <select value={draft.cell} onChange={(event) => update('cell', event.currentTarget.value)}>
+              {!cells.some((cell) => cell.ontology_curie === draft.cell) && (
+                <option value={draft.cell}>{cells.length ? 'Choose a cell type' : 'Connect to load cell types'}</option>
+              )}
+              {cells.map((cell) => <option key={cell.ontology_curie} value={cell.ontology_curie}>{cell.biosample_name}</option>)}
+            </select>
+          </label>
+          <label>Context window
+            <select value={draft.window} onChange={(event) => update('window', event.currentTarget.value)}>
+              {Object.keys(settings.windows).map((window) => <option key={window}>{window}</option>)}
+            </select>
+          </label>
+          <div className="gene-coordinates">
+            <span>Gene locus</span>
+            <strong>{geneLabel ?? '—'}</strong>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset className="experiment-group">
+        <legend>Perturbation</legend>
+        <div className="experiment-grid">
+          <label>Region
+            <select value={draft.preset} onChange={(event) => {
+              const preset = event.currentTarget.value as Draft['preset'];
+              onChange({ ...draft, preset, coordinates: draft.coordinates || (preset === 'custom' ? regionLabel || '' : '') });
+            }}>
+              <option value="tss">Relative to TSS</option>
+              <option value="gene">Gene body</option>
+              <option value="custom">Custom coordinates</option>
+            </select>
+          </label>
+          <label>Method
+            <select value={draft.perturbation}
+              onChange={(event) => update('perturbation', event.currentTarget.value as Method)}>
+              {Object.entries(settings.perturbations).map(([value, label]) => (
+                <option key={value} value={value}>{value === 'gc_shuffle' ? 'GC shuffle' : label}</option>
+              ))}
+            </select>
+          </label>
+          {draft.preset === 'tss' && <>
+            {offset('upstream', 'Upstream (bp)')}{offset('downstream', 'Downstream (bp)')}
+          </>}
+          {draft.preset === 'custom' && <label className="custom-coordinates">Chromosome:start–end
+            <input value={draft.coordinates} spellCheck={false} aria-describedby="lab-coordinate-format"
+              onChange={(event) => update('coordinates', event.currentTarget.value)} />
+            <small id="lab-coordinate-format">1-based, inclusive</small>
+          </label>}
+        </div>
+      </fieldset>
     </div>
   );
 }

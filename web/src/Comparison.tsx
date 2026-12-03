@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { distanceLabel } from './interpretation.js';
-import { Icon, Message, Progress } from './LabControls';
+import { Icon, Message, RunButton } from './LabControls';
 import { ComparisonLocus, RemainingSignal, SignalPlot } from './LabPlots';
 import { decimal, percent, trackQuery, useJob, useResource } from './labApi';
 import type {
@@ -97,10 +97,8 @@ export function Comparison({ input, cellName, connected, cellSelected, keyValue,
           </div>
         </div>
         <div className="setup-actions">
-          <button className="button-primary glass-control" type="button" disabled={!canStart}
-            onClick={() => { void comparison.start('/api/comparisons', input, input, keyValue); }}>
-            <Icon name="play" />{comparison.busy ? 'Running…' : 'Run Comparison'}
-          </button>
+          <RunButton label="Run comparison" progress={comparison.busy ? comparison.status?.progress : undefined} disabled={!canStart}
+            onClick={() => { void comparison.start('/api/comparisons', input, input, keyValue); }} />
         </div>
         <div className="setup-footer">
           {preview.data && <span>{preview.data.regions.length} × {preview.data.regions[0].interval.length} bp</span>}
@@ -111,7 +109,6 @@ export function Comparison({ input, cellName, connected, cellSelected, keyValue,
         {preview.data && preview.data.geneFraction < 1 && (
           <Message>Only exons in the window are scored ({percent.format(preview.data.geneFraction)} gene coverage).</Message>
         )}
-        {comparison.busy && comparison.status && <Progress progress={comparison.status.progress} message={comparison.status.message} />}
         {comparison.error && <Message error onRetry={comparison.canResume ? comparison.resume : undefined}>{comparison.error}</Message>}
       </section>
 
