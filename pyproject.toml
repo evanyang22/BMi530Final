@@ -1,30 +1,25 @@
 [project]
-name = "bmi530"
+name = "perturbation-lab"
 version = "0.1.0"
-description = "GUI for in-silico perturbation experiments (dinucleotide shuffle, GC shuffle, N-masking) on AlphaGenome RNA-seq predictions"
+description = "Compare AlphaGenome RNA-seq predictions after local sequence perturbations"
 readme = "README.md"
-authors = [
-    { name = "evanyang22", email = "evanyang2032@gmail.com" }
-]
 requires-python = ">=3.14"
 dependencies = [
     "alphagenome>=2.0.0",
     "matplotlib>=3.11.2",
+    "numpy>=2.5.3",
     "pandas>=3.0.5",
     "pyarrow>=26.0.1",
     "python-dotenv>=1.2.4",
     "requests>=2.34.2",
-    "streamlit>=1.67.0",
 ]
-
-[project.scripts]
-bmi530 = "bmi530:main"
-
-[build-system]
-requires = ["uv_build>=0.12.11,<0.13.0"]
-build-backend = "uv_build"
 
 [dependency-groups]
-dev = [
-    "pytest>=9.2.0",
+notebook = [
+    "ipykernel>=7.4.0",
+    "ipywidgets>=8.1.9",
+    "jupyterlab>=4.6.6",
 ]
+
+[tool.uv]
+package = false
