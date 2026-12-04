@@ -30,16 +30,6 @@ ALPHAGENOME_API_KEY=your-key-here
 
 The server reads the key and calls AlphaGenome v1 for RNA-seq tracks. It fetches the human hg38 reference sequence from UCSC. Predictions describe model behavior. The gene-level comparison sums signal over the exons inside the context window.
 
-## Explore the API in a notebook
-
-The Chinese walkthrough shows the DNA input, the exact prediction request, the returned arrays and track metadata, and a before/after plot. Dropdowns and sliders explore the returned data. A full run makes two live predictions using the key in `.env`.
-
-```sh
-uv run --group notebook jupyter lab alphagenome_api_walkthrough.ipynb
-```
-
-Run the cells in order with **Shift+Enter**. In VS Code, select this project's `.venv/bin/python` as the notebook kernel.
-
 ## Code layout
 
 | Path | What it does |
@@ -52,12 +42,4 @@ Run the cells in order with **Shift+Enter**. In VS Code, select this project's `
 | [`alphagenome_api_walkthrough.ipynb`](alphagenome_api_walkthrough.ipynb) | An interactive tutorial with saved AlphaGenome results and Chinese explanations. |
 | [`AGENTS.md`](AGENTS.md) | Short repository instructions for coding agents. |
 
-`pyproject.toml` lists dependencies, `uv.lock` pins their resolved versions, and `.python-version` selects the local Python version. `uv` installs dependencies into the local `.venv/` folder.
 
-Adjust the background geometry, palette, motion, and pointer response in [`dnaConfig.ts`](web/src/dnaConfig.ts). The Python server serves the included Vite build from `web/static/`. To rebuild, use Node.js 22.12+ and run:
-
-```sh
-cd web
-npm ci
-npm run build
-```
