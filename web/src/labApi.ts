@@ -277,7 +277,7 @@ export function useJob<T>() {
 }
 
 export const number = new Intl.NumberFormat('en-US');
-export const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+export const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 export const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
 export const signed = (value: number, places = 3) => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(places)}`;
 export function experimentInput(draft: Draft) {

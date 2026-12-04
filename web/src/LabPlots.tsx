@@ -321,7 +321,7 @@ export function RemainingSignal({ regions, selected, select }: {
             title={`${region.coordinates} · ${caption} remaining${values ? ` on average · Runs: ${values}` : ''}`}
             onClick={() => select(region.index)}>
             <span>{number.format(region.offset)} bp</span>
-            <span className={replicates ? 'remaining-track remaining-replicates' : 'remaining-track'} aria-hidden="true">
+            <span className="remaining-track" aria-hidden="true">
               <i className="reference-baseline" style={{ left: `${100 / max}%` }} />
               {region.fraction !== null && <i className="remaining-bar" style={{ width: `${100 * region.fraction / max}%` }} />}
               {replicates?.map((value, i) => <i key={i} className="shuffle-dot"

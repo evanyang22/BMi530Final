@@ -27,7 +27,7 @@ function Conclusion({ result, inspect }: { result: ComparisonResult; inspect: (i
 
   return (
     <section className="glass-surface data-card comparison-conclusion" aria-labelledby="comparison-insight">
-      <h2 id="comparison-insight">Conclusion</h2>
+      <h2 id="comparison-insight">Summary</h2>
       {candidate ? <>
         <p><strong>Inspect interval {candidate.region.index + 1} ({distanceLabel(candidate.region)}) first.</strong>{' '}
           It had {tied ? 'one of the largest predicted changes' : 'the largest predicted change'} of the eight intervals,
@@ -44,7 +44,7 @@ function Conclusion({ result, inspect }: { result: ComparisonResult; inspect: (i
           {meetsThreshold(gap) ? `The ${gap > 0 ? 'near' : 'farther-upstream'} group had the lower median.`
             : 'The group medians were within the 5-point threshold.'}{' '}
           Near: {percent.format(near)}. Farther upstream: {percent.format(far)}.
-          {' '}Difference: {decimal.format(100 * Math.abs(gap))} percentage points.
+          {' '}Difference: {decimal.format(100 * Math.abs(gap))}%.
         </p>
       )}
     </section>
@@ -116,7 +116,7 @@ export function Comparison({ input, cellName, connected, cellSelected, keyValue,
         <header className="card-heading">
           <div>
             <h2 id="locus-title">Comparison Intervals</h2>
-            {locus && <p>Select one of the {locus.regions.length} upstream intervals. Each spans {locus.regions[0].interval.length} bp.</p>}
+   
           </div>
           {hasPrevious && <button className="button-secondary" type="button"
             onClick={() => setShowPrevious((prior) => !prior)}>{showPrevious ? 'Current Setup' : 'Previous Result'}</button>}

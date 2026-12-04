@@ -18,6 +18,7 @@ html {
   --lab-muted: #b5c9e5;
   --lab-bright: #a6ddff;
   --lab-reference: #accaff;
+  --lab-aurora-blue: linear-gradient(90deg, #477cc5 0%, #719fef 42%, #b6ccf6 78%, #e2edff 100%);
   --lab-exon: #9ed4ff;
   --lab-perturbed: #E98634;
   --lab-comparison-accent: #E98634;
@@ -1262,7 +1263,7 @@ html {
 .remaining-track {
   position: relative;
   display: block;
-  min-height: 25px;
+  height: 32px;
   border-radius: 4px;
   background: #b6d8ff11;
 }
@@ -1280,37 +1281,29 @@ html {
 }
 
 .remaining-bar {
-  inset: 6px auto 6px 0;
-  border-radius: 3px;
-  background: #7fbafa;
-}
-
-.remaining-replicates {
-  min-height: 48px;
-}
-
-.remaining-replicates .remaining-bar {
-  inset-block: calc(50% - 4px);
+  inset: 9px auto 9px 0;
+  border-radius: 4px;
+  background: var(--lab-aurora-blue);
 }
 
 .shuffle-dot {
   z-index: 2;
-  width: 7px;
-  height: 7px;
+  width: 4px;
+  height: 4px;
   background: var(--lab-comparison-accent);
-  border: 1px solid #20152c;
+  box-shadow: 0 0 0 .5px #20152c;
   border-radius: 50%;
   transform: translate(-50%, -50%);
 }
 
 .signal-legend .legend-remaining {
-  background: #7fbafa;
+  background: var(--lab-aurora-blue);
 }
 
 .signal-legend .legend-shuffle {
-  width: 8px;
-  min-width: 8px;
-  height: 8px;
+  width: 5px;
+  min-width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--lab-comparison-accent);
 }
@@ -1437,7 +1430,7 @@ html {
 }
 
 .exon-bar-ref {
-  background: linear-gradient(90deg, #477cc5 0%, #719fef 42%, #b6ccf6 78%, #e2edff 100%);
+  background: var(--lab-aurora-blue);
 }
 
 .exon-bar-pert {
@@ -1635,7 +1628,7 @@ html {
 
   .run-fill {
     transition: inline-size 360ms ease-out;
-    animation: run-aurora 2.6s ease-in-out infinite alternate;
+    animation: run-aurora 3s ease-in-out infinite alternate;
   }
 }
 
