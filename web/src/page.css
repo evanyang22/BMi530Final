@@ -336,7 +336,8 @@ html {
 }
 
 .lab-main {
-  width: min(1192px, calc(100% - 2 * clamp(24px, 5.4vw, 98px)));
+  --workspace-width: min(1192px, calc(100% - 2 * clamp(24px, 5.4vw, 98px)));
+  width: var(--workspace-width);
   margin-inline: auto;
   padding: 28px 0 48px;
 }
@@ -344,6 +345,18 @@ html {
 .lab-workspace {
   display: grid;
   gap: 18px;
+}
+
+.lab-app[data-sliding] {
+  overflow-x: clip;
+}
+
+.lab-workspace[data-leaving] {
+  position: fixed;
+  inset-inline: 0;
+  width: var(--workspace-width);
+  margin-inline: auto;
+  pointer-events: none;
 }
 
 .glass-filter {
@@ -1711,7 +1724,7 @@ html {
   }
 
   .lab-main {
-    width: calc(100% - 28px);
+    --workspace-width: calc(100% - 28px);
     padding-top: 20px;
   }
 
